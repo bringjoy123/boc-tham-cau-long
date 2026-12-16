@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Quản Trị Giải Cầu Lông - Ban Tổ Chức</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1100px; margin: auto; }
+        .header { background: #1e3a8a; color: white; padding: 20px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-top: 20px; }
+        h2 { margin-top: 0; color: #1e3a8a; font-size: 18px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; }
+        input[type="password"], textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-family: inherit; }
+        button { padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-danger { background: #dc2626; color: white; font-size: 16px; padding: 14px 24px; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-success { background: #059669; color: white; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background: #f8fafc; color: #1e293b; }
+        .key-badge { background: #fef3c7; color: #92400e; padding: 4px 8px; border-radius: 4px; font-family: monospace; font-weight: bold; font-size: 14px; }
+        .status-done { color: #059669; font-weight: bold; }
+        .status-wait { color: #64748b; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .log-box { background: #0f172a; color: #38bdf8; padding: 15px; border-radius: 6px; height: 250px; overflow-y: auto; font-family: monospace; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div>
+            <h1 style="margin:0; font-size: 24px;">🏸 BẢNG ĐIỀU KHIỂN BAN TỔ CHỨC</h1>
+            <p style="margin:5px 0 0; opacity: 0.85;">Quản lý mã Key, giám sát bốc thăm & mở niêm phong kết quả</p>
+        </div>
+        <div>
+            <input type="password" id="admin-pass" placeholder="Nhập mật khẩu BTC..." value="BTC_CAULONG_2026" style="width: 220px;">
+            <button class="btn-success" onclick="taiDuLieuGiamSat()">Kết nối / Làm mới</button>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <!-- Cột 1: Khởi tạo danh sách VĐV -->
+        <div class="card">
+            <h2>1. Khởi tạo giải đấu & Sinh mã Key (Tối đa 16 VĐV)</h2>
+            <p style="font-size: 13px; color: #64748b;">Nhập mỗi VĐV một dòng theo định dạng: <b>Tên VĐV - Đơn vị</b> (Lệnh này sẽ làm mới toàn bộ dữ liệu cũ).</p>
+            <textarea id="ds-vdv-input" rows="8" placeholder="Nguyễn Văn A - CLB Hà Nội&#10;Trần Thị B - CLB Đà Nẵng&#10;Lê Văn C - CLB TP.HCM"></textarea>
+            <button class="btn-primary" style="margin-top: 12px; width: 100%;" onclick="khoiTaoGiaiDau()">Tạo Giải Đấu & Sinh Mã Key Mới</button>
+        </div>
+
+        <!-- Cột 2: Mở niêm phong & Điều khiển -->
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <h2>2. Điều khiển Niêm phong & Công bố</h2>
+                <p style="line-height: 1.6;">Hiện tại thông tin VĐV đã chọn vị trí đang được <b>ẩn danh (niêm phong)</b> trên màn hình công khai để tránh lộ nhánh đấu.</p>
+                <p style="line-height: 1.6; color: #b91c1c;">Khi tất cả VĐV đã bốc thăm xong, bấm nút bên dưới để mở khóa toàn bộ tên trên sơ đồ thi đấu:</p>
+            </div>
+            <button class="btn-danger" onclick="congBoKetQua()">🔓 MỞ NIÊM PHONG & CÔNG BỐ KẾT QUẢ</button>
+        </div>
+    </div>
+
+    <!-- Bảng danh sách VĐV & Key -->
+    <div class="card">
+        <h2>3. Danh sách VĐV, Mã Key cấp phát & Tiến độ bốc thăm</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>STT</th>
+                    <th>Họ và Tên VĐV</th>
+                    <th>Đơn vị</th>
+                    <th>Mã Key Bảo Mật (Gửi riêng VĐV)</th>
+                    <th>Trạng thái</th>
+                    <th>Vị trí đã chốt (Chỉ BTC thấy)</th>
+                </tr>
+            </thead>
+            <tbody id="bang-vdv">
+                <tr><td colspan="6" style="text-align:center;">Chưa có dữ liệu. Hãy nhập mật khẩu và bấm Kết nối.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Nhật ký bảo mật -->
+    <div class="card">
+        <h2>4. Nhật ký giám sát hệ thống (Audit Log chống gian lận)</h2>
+        <div class="log-box" id="khung-log">Đang chờ kết nối máy chủ...</div>
+    </div>
+</div>
+
+<script>
+    const API_URL = "";
+
+    function getHeaders() {
+        return {
+            "Content-Type": "application/json",
+            "x-admin-password": document.getElementById("admin-pass").value
+        };
+    }
+
+    async function khoiTaoGiaiDau() {
+        const rawText = document.getElementById("ds-vdv-input").value.trim();
+        if (!rawText) return alert("Vui lòng nhập danh sách vận động viên!");
+
+        const lines = rawText.split("\n").filter(line => line.trim() !== "");
+        const danhSach = lines.map(line => {
+            const parts = line.split("-");
+            return {
+                ten: parts[0].trim(),
+                don_vi: parts[1] ? parts[1].trim() : ""
+            };
+        });
+
+        if (!confirm(`Xác nhận tạo giải đấu mới với ${danhSach.length} VĐV? Dữ liệu cũ sẽ bị xóa.`)) return;
+
+        try {
+            const res = await fetch(`${API_URL}/api/admin/tao-giai-dau`, {
+                method: "POST",
+                headers: getHeaders(),
+                body: JSON.stringify({ danh_sach: danhSach })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert("Lỗi: " + data.detail);
+            alert(data.thong_bao);
+            taiDuLieuGiamSat();
+        } catch (err) {
+            alert("Không kết nối được với máy chủ Python!");
+        }
+    }
+
+    async function taiDuLieuGiamSat() {
+        try {
+            const res = await fetch(`${API_URL}/api/admin/giam-sat`, { headers: getHeaders() });
+            const data = await res.json();
+            if (!res.ok) return alert("Lỗi: " + data.detail);
+
+            const tbody = document.getElementById("bang-vdv");
+            tbody.innerHTML = "";
+            data.van_dong_vien.forEach((vdv, index) => {
+                let trangThaiText = `<span class="status-wait">Chưa bốc thăm</span>`;
+                if (vdv.da_boc === 1) trangThaiText = `<span style="color:#d97706; font-weight:bold;">Đang chọn (20s)...</span>`;
+                if (vdv.da_boc === 2) trangThaiText = `<span class="status-done">✔ Đã hoàn thành</span>`;
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${index + 1}</td>
+                        <td><b>${vdv.ten_vdv}</b></td>
+                        <td>${vdv.don_vi}</td>
+                        <td><span class="key-badge">${vdv.ma_key}</span></td>
+                        <td>${trangThaiText}</td>
+                        <td>${vdv.vi_tri_chot ? `<b>Vị trí số \${vdv.vi_tri_chot}</b>` : "-"}</td>
+                    </tr>
+                `;
+            });
+
+            const logBox = document.getElementById("khung-log");
+            logBox.innerHTML = data.nhat_ky.map(l => `[${l.thoi_gian}] [${l.ip_address}] <b>${l.hanh_dong}</b>: ${l.chi_tiet}`).join("<br>");
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function congBoKetQua() {
+        if (!confirm("Bạn chắc chắn muốn MỞ NIÊM PHONG và công bố toàn bộ danh tính VĐV lên màn hình chính?")) return;
+        const res = await fetch(`${API_URL}/api/admin/cong-bo`, { method: "POST", headers: getHeaders() });
+        const data = await res.json();
+        if (!res.ok) return alert("Lỗi: " + data.detail);
+        alert(data.thong_bao);
+        taiDuLieuGiamSat();
+    }
+
+    // Tự động cập nhật bảng giám sát mỗi 3 giây
+    setInterval(taiDuLieuGiamSat, 3000);
+</script>
+</body>
+</html>

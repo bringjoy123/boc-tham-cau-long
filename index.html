@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Hệ Thống Bốc Thăm Thi Đấu Cầu Lông</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+        .container { max-width: 1150px; margin: auto; }
+        .header { text-align: center; padding: 20px; background: linear-gradient(135deg, #1e3a8a, #0284c7); border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .header h1 { margin: 0; font-size: 28px; letter-spacing: 1px; }
+        .main-layout { display: grid; grid-template-columns: 380px 1fr; gap: 25px; }
+        .panel { background: #1e293b; padding: 25px; border-radius: 12px; border: 1px solid #334155; }
+        input { width: 100%; padding: 14px; font-size: 16px; border-radius: 8px; border: 2px solid #475569; background: #0f172a; color: white; text-align: center; text-transform: uppercase; letter-spacing: 2px; box-sizing: border-box; font-weight: bold; }
+        .btn-roll { width: 100%; padding: 15px; margin-top: 15px; background: #10b981; color: white; border: none; border-radius: 8px; font-size: 17px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-roll:hover { background: #059669; }
+        .timer-box { text-align: center; margin: 20px 0; padding: 15px; background: #450a0a; border: 2px solid #ef4444; border-radius: 10px; display: none; }
+        .timer-number { font-size: 42px; font-weight: bold; color: #fca5a5; }
+        .cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 15px; }
+        .choice-card { background: linear-gradient(145deg, #2563eb, #1d4ed8); border: 2px solid #60a5fa; border-radius: 10px; padding: 20px 10px; text-align: center; cursor: pointer; transition: 0.2s; }
+        .choice-card:hover { transform: translateY(-5px); background: #f59e0b; border-color: #fde68a; color: #0f172a; }
+        .choice-card .num { font-size: 32px; font-weight: bold; display: block; }
+        
+        /* Sơ đồ 16 vị trí chia 2 nhánh (Nhánh A: 1-8, Nhánh B: 9-16) */
+        .bracket-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .branch-title { text-align: center; font-weight: bold; color: #38bdf8; margin-bottom: 12px; font-size: 16px; text-transform: uppercase; }
+        .slot { display: flex; align-items: center; background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+        .slot-num { background: #334155; color: white; font-weight: bold; width: 45px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .slot-name { padding: 0 15px; font-size: 15px; flex: 1; }
+        .slot.locked { border-color: #f59e0b; background: #1e1b18; }
+        .slot.locked .slot-num { background: #d97706; color: #fff; }
+        .slot.published { border-color: #10b981; background: #064e3b; }
+        .slot.published .slot-num { background: #059669; }
+        .badge-status { text-align: center; padding: 8px; border-radius: 6px; font-weight: bold; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🏸 BỐC THĂM NHÁNH ĐẤU CẦU LÔNG TRỰC TUYẾN</h1>
+        <p style="margin: 8px 0 0; opacity: 0.9;">Cơ chế rút ngẫu nhiên 3 chọn 1 • Giới hạn 20 giây • Niêm phong danh tính</p>
+    </div>
+
+    <div class="main-layout">
+        <!-- Khu vực thao tác của VĐV -->
+        <div class="panel">
+            <h2 style="margin-top:0; font-size: 19px; color: #38bdf8;">KHU VỰC BỐC THĂM VĐV</h2>
+            <p style="font-size: 14px; color: #94a3b8;">Nhập mã Key do Ban Tổ Chức cung cấp để lấy 3 vị trí ngẫu nhiên:</p>
+            
+            <input type="text" id="ma-key" placeholder="VD: VDV01-XXXXXX">
+            <button class="btn-roll" id="btn-quay" onclick="batDauQuay()">🎲 LẤY 3 VỊ TRÍ NGẪU NHIÊN</button>
+
+            <!-- Khu vực đếm ngược 20s và 3 thẻ số -->
+            <div class="timer-box" id="khu-vuc-chon">
+                <div id="xin-chao-vdv" style="font-weight: bold; color: #fde047; margin-bottom: 5px;"></div>
+                <div style="font-size: 13px;">THỜI GIAN CÒN LẠI ĐỂ CHỌN:</div>
+                <div class="timer-number" id="dong-ho">20s</div>
+                <div style="font-size: 13px; margin-top: 5px;">Bấm chọn 1 trong 3 vị trí bên dưới:</div>
+                <div class="cards-3" id="danh-sach-3-so"></div>
+            </div>
+
+            <div id="thong-bao-ket-qua" style="margin-top: 20px; padding: 15px; border-radius: 8px; background: #064e3b; border: 1px solid #10b981; display: none; line-height: 1.5;"></div>
+        </div>
+
+        <!-- Khu vực sơ đồ 16 vị trí -->
+        <div class="panel">
+            <div id="trang-thai-giai" class="badge-status" style="background: #78350f; color: #fde68a;">
+                🔒 CHẾ ĐỘ NIÊM PHONG: Danh tính VĐV được ẩn cho đến khi BTC công bố
+            </div>
+
+            <div class="bracket-grid">
+                <div>
+                    <div class="branch-title">Nhánh A (Vị trí 1 - 8)</div>
+                    <div id="nhanh-a"></div>
+                </div>
+                <div>
+                    <div class="branch-title">Nhánh B (Vị trí 9 - 16)</div>
+                    <div id="nhanh-b"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_URL = "";
+    let timerInterval = null;
+
+    // 1. Tải sơ đồ 16 vị trí liên tục mỗi 2 giây
+    async function capNhatSoDo() {
+        try {
+            const res = await fetch(`${API_URL}/api/trang-thai`);
+            const data = await res.json();
+
+            const banner = document.getElementById("trang-thai-giai");
+            if (data.da_cong_bo) {
+                banner.style.background = "#065f46";
+                banner.style.color = "#6ee7b7";
+                banner.innerText = "📢 ĐÃ CÔNG BỐ KẾT QUẢ CHÍNH THỨC TOÀN GIẢI ĐẤU";
+            } else {
+                banner.style.background = "#78350f";
+                banner.style.color = "#fde68a";
+                banner.innerText = "🔒 CHẾ ĐỘ NIÊM PHONG: Danh tính VĐV được ẩn cho đến khi BTC công bố";
+            }
+
+            const nhanhA = document.getElementById("nhanh-a");
+            const nhanhB = document.getElementById("nhanh-b");
+            nhanhA.innerHTML = "";
+            nhanhB.innerHTML = "";
+
+            data.so_do.forEach(item => {
+                let cssClass = "slot";
+                if (item.trang_thai === "DA_CHON") {
+                    cssClass += data.da_cong_bo ? " published" : " locked";
+                }
+
+                const html = `
+                    <div class="${cssClass}">
+                        <div class="slot-num">${item.so_vi_tri}</div>
+                        <div class="slot-name">${item.hien_thi}</div>
+                    </div>
+                `;
+                if (item.so_vi_tri <= 8) nhanhA.innerHTML += html;
+                else nhanhB.innerHTML += html;
+            });
+        } catch (e) {
+            console.log("Đang chờ kết nối máy chủ...");
+        }
+    }
+
+    // 2. VĐV bấm quay lấy 3 số ngẫu nhiên
+    async function batDauQuay() {
+        const maKey = document.getElementById("ma-key").value.trim();
+        if (!maKey) return alert("Vui lòng nhập mã Key của bạn!");
+
+        try {
+            const res = await fetch(`${API_URL}/api/boc-tham/quay-so`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ma_key: maKey })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.detail);
+
+            // Khóa ô nhập Key và hiển thị 3 thẻ số
+            document.getElementById("ma-key").disabled = true;
+            document.getElementById("btn-quay").style.display = "none";
+            document.getElementById("khu-vuc-chon").style.display = "block";
+            document.getElementById("xin-chao-vdv").innerText = `VĐV: ${data.ten_vdv}`;
+
+            const container3So = document.getElementById("danh-sach-3-so");
+            container3So.innerHTML = "";
+            data.ba_so.forEach(so => {
+                container3So.innerHTML += `
+                    <div class="choice-card" onclick="chotViTri(${so})">
+                        <span style="font-size:12px;">VỊ TRÍ</span>
+                        <span class="num">${so}</span>
+                        <span style="font-size:11px;">Bấm chọn</span>
+                    </div>
+                `;
+            });
+
+            batDauDemNguoc(data.giay_con_lai);
+        } catch (err) {
+            alert("Lỗi kết nối tới máy chủ!");
+        }
+    }
+
+    // 3. Đồng hồ đếm ngược 20s trên giao diện
+    function batDauDemNguoc(soGiay) {
+        clearInterval(timerInterval);
+        let conLai = soGiay;
+        const dongHo = document.getElementById("dong-ho");
+        dongHo.innerText = conLai + "s";
+
+        timerInterval = setInterval(() => {
+            conLai--;
+            if (conLai <= 0) {
+                clearInterval(timerInterval);
+                dongHo.innerText = "HẾT GIỜ!";
+                document.getElementById("danh-sach-3-so").innerHTML = "<p style='grid-column: span 3; color:#fca5a5;'>Đã hết 20 giây! Hệ thống đang tự động gán ngẫu nhiên 1 vị trí cho bạn...</p>";
+                setTimeout(() => {
+                    document.getElementById("khu-vuc-chon").style.display = "none";
+                    capNhatSoDo();
+                }, 2500);
+            } else {
+                dongHo.innerText = conLai + "s";
+            }
+        }, 1000);
+    }
+
+    // 4. VĐV bấm chọn 1 trong 3 vị trí
+    async function chotViTri(soChon) {
+        const maKey = document.getElementById("ma-key").value.trim();
+        clearInterval(timerInterval);
+
+        try {
+            const res = await fetch(`${API_URL}/api/boc-tham/chot-vi-tri`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ma_key: maKey, so_chon: soChon })
+            });
+            const data = await res.json();
+            
+            document.getElementById("khu-vuc-chon").style.display = "none";
+            const boxKQ = document.getElementById("thong-bao-ket-qua");
+            boxKQ.style.display = "block";
+
+            if (!res.ok) {
+                boxKQ.style.background = "#7f1d1d";
+                boxKQ.style.borderColor = "#ef4444";
+                boxKQ.innerText = data.detail;
+            } else {
+                boxKQ.style.background = "#064e3b";
+                boxKQ.style.borderColor = "#10b981";
+                boxKQ.innerHTML = `<b>✔ XÁC NHẬN THÀNH CÔNG!</b><br>${data.thong_bao}`;
+            }
+            capNhatSoDo();
+        } catch (err) {
+            alert("Lỗi kết nối khi chốt vị trí!");
+        }
+    }
+
+    capNhatSoDo();
+    setInterval(capNhatSoDo, 2000);
+</script>
+</body>
+</html>
