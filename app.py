@@ -27,7 +27,7 @@ app.add_middleware(
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "BTC_CAULONG_2026")
 DB_PATH = "giaidau.db"
 MAX_NOI_DUNG = 5
-MAX_DOI = 32
+MAX_DOI_HE_THONG = 128  # Mở rộng tối đa lên 128 đội cho linh hoạt
 
 def get_db():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -37,7 +37,6 @@ def get_db():
 def init_db():
     conn = get_db()
     c = conn.cursor()
-    # Bảng quản lý tối đa 5 nội dung thi đấu
     c.execute("""
         CREATE TABLE IF NOT EXISTS noi_dung (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +45,6 @@ def init_db():
             da_cong_bo INTEGER NOT NULL DEFAULT 0
         )
     """)
-    # Bảng danh sách VĐV / Đội
     c.execute("""
         CREATE TABLE IF NOT EXISTS van_dong_vien (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,7 +58,6 @@ def init_db():
             FOREIGN KEY (noi_dung_id) REFERENCES noi_dung(id) ON DELETE CASCADE
         )
     """)
-    # Nhật ký đối soát chống gian lận
     c.execute("""
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,7 +85,7 @@ def kiem_tra_admin(x_admin_pass: Optional[str]):
 # --- MODELS ---
 class TaoNoiDungReq(BaseModel):
     ten_noi_dung: str
-    so_luong_toi_da: int
+    so_luong_toi_da: Optional[int] = None  # Cho phép để trống -> tự lấy theo số người đăng ký
     danh_sach_vdv: List[str]
 
 class KeyReq(BaseModel):
@@ -166,7 +163,6 @@ def lay_goi_y_boc_tham(request: Request, data: KeyReq):
         )
 
     now = datetime.now()
-    # Nếu VĐV đang trong phiên 20 giây chưa hết hạn -> trả lại đúng 3 số cũ để chống F5 gian lận
     if vdv["goi_y_hien_tai"] and vdv["han_chot_goi_y"]:
         han_chot = datetime.strptime(vdv["han_chot_goi_y"], "%Y-%m-%d %H:%M:%S")
         if now < han_chot:
@@ -181,7 +177,6 @@ def lay_goi_y_boc_tham(request: Request, data: KeyReq):
                 "giay_con_lai": giay_con_lai
             }
 
-    # Tìm các vị trí còn trống trong nội dung này
     da_chot_rows = conn.execute(
         "SELECT vi_tri_chot FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
         (nd["id"],)
@@ -194,7 +189,6 @@ def lay_goi_y_boc_tham(request: Request, data: KeyReq):
         raise HTTPException(status_code=400, detail="Nội dung này đã kín toàn bộ vị trí!")
 
     so_luong_lay = min(3, len(con_trong))
-    # Dùng thư viện secrets chuẩn mật mã học để chọn ngẫu nhiên không trùng lặp
     pool = con_trong.copy()
     lua_chon = []
     for _ in range(so_luong_lay):
@@ -243,7 +237,6 @@ def chot_vi_tri(request: Request, data: ChotViTriReq):
         conn.close()
         raise HTTPException(status_code=400, detail="Vị trí chọn không nằm trong 3 số được cấp!")
 
-    # Kiểm tra xem trong lúc chọn có ai khác vừa chốt trùng vị trí này không
     trung = conn.execute(
         "SELECT id FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot = ?",
         (nd["id"], data.vi_tri_chon)
@@ -302,16 +295,20 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
     ten_nd = data.ten_noi_dung.strip()
     if not ten_nd:
         raise HTTPException(status_code=400, detail="Tên nội dung không được để trống!")
-    if data.so_luong_toi_da < 2 or data.so_luong_toi_da > MAX_DOI:
-        raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI}!")
 
     ds_sach = [x.strip() for x in data.danh_sach_vdv if x.strip()]
     if len(ds_sach) < 2:
         raise HTTPException(status_code=400, detail="Cần ít nhất 2 VĐV/Đội để tạo nội dung thi đấu!")
-    if len(ds_sach) > data.so_luong_toi_da:
+
+    # Nếu Admin không nhập số tối đa -> tự động lấy đúng theo số người đăng ký
+    so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_sach)
+
+    if so_luong < 2 or so_luong > MAX_DOI_HE_THONG:
+        raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI_HE_THONG}!")
+    if len(ds_sach) > so_luong:
         raise HTTPException(
             status_code=400,
-            detail=f"Bạn nhập {len(ds_sach)} đội, vượt quá giới hạn {data.so_luong_toi_da} vị trí của nội dung này!"
+            detail=f"Bạn nhập {len(ds_sach)} đội, vượt quá số lượng tối đa {so_luong} vị trí đã đặt!"
         )
 
     conn = get_db()
@@ -323,7 +320,7 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
     try:
         cur = conn.execute(
             "INSERT INTO noi_dung (ten_noi_dung, so_luong_toi_da, da_cong_bo) VALUES (?, ?, 0)",
-            (ten_nd, data.so_luong_toi_da)
+            (ten_nd, so_luong)
         )
         nd_id = cur.lastrowid
     except sqlite3.IntegrityError:
@@ -341,10 +338,10 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
             (nd_id, ten_vdv, ma_key)
         )
 
-    ghi_log(conn, "TẠO NỘI DUNG MỚI", f"Tạo [{ten_nd}] ({len(ds_sach)}/{data.so_luong_toi_da} vị trí)")
+    ghi_log(conn, "TẠO NỘI DUNG MỚI", f"Tạo [{ten_nd}] ({len(ds_sach)}/{so_luong} vị trí)")
     conn.commit()
     conn.close()
-    return {"thong_bao": f"Đã tạo thành công nội dung [{ten_nd}] với {len(ds_sach)} mã Key!"}
+    return {"thong_bao": f"Đã tạo thành công nội dung [{ten_nd}] ({len(ds_sach)}/{so_luong} vị trí)!"}
 
 @app.post("/api/admin/cong-bo/{noi_dung_id}")
 def admin_cong_bo(noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
