@@ -3,104 +3,96 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bốc Thăm Nhánh Đấu Cầu Lông Trực Tuyến</title>
+    <title>Bốc Thăm & Theo Dõi Trực Tiếp Giải Cầu Lông</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 15px; }
         .container { max-width: 1200px; margin: 0 auto; }
-        .header { text-align: center; padding: 20px 10px; }
+        .header { text-align: center; padding: 18px 10px; }
         .header h1 { color: #38bdf8; margin: 0 0 8px 0; font-size: 24px; text-transform: uppercase; }
         .box { background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; margin-bottom: 20px; }
         .key-input-group { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
         input { padding: 12px 16px; border-radius: 8px; border: 2px solid #475569; background: #0f172a; color: white; font-size: 16px; text-transform: uppercase; text-align: center; width: 220px; }
         button { padding: 10px 18px; border-radius: 8px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; }
         .btn-primary { background: #0284c7; color: white; font-size: 16px; padding: 12px 24px; }
-        .btn-primary:hover { background: #0369a1; }
         .cards-area { display: none; text-align: center; margin-top: 20px; padding-top: 20px; border-top: 1px dashed #475569; }
         .timer { font-size: 22px; font-weight: bold; color: #fbbf24; margin: 10px 0; }
         .choice-grid { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; margin-top: 15px; }
-        .choice-btn { background: linear-gradient(135deg, #10b981, #059669); color: white; font-size: 22px; padding: 20px 35px; border-radius: 12px; box-shadow: 0 4px 12px rgba(16,185,129,0.3); }
-        .choice-btn:hover { transform: translateY(-3px); }
+        .choice-btn { background: linear-gradient(135deg, #10b981, #059669); color: white; font-size: 22px; padding: 20px 35px; border-radius: 12px; }
         .top-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
         .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
         .tab-btn { background: #334155; color: #cbd5e1; padding: 10px 16px; }
         .tab-btn.active { background: #38bdf8; color: #0f172a; }
         .view-toggle { display: flex; gap: 6px; background: #0f172a; padding: 4px; border-radius: 8px; }
         .view-btn { background: transparent; color: #94a3b8; padding: 8px 14px; font-size: 13px; }
-        .view-btn.active { background: #1e293b; color: #38bdf8; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+        .view-btn.active { background: #1e293b; color: #38bdf8; }
         .status-banner { padding: 12px; border-radius: 8px; margin-bottom: 15px; font-weight: bold; text-align: center; }
         .banner-locked { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid #f59e0b; }
         .banner-open { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid #10b981; }
+        /* CHẾ ĐỘ CHIA BẢNG & TRẬN ĐẤU */
+        .groups-wrapper { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+        .group-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
+        .group-title { margin: 0 0 12px 0; color: #38bdf8; font-size: 16px; text-align: center; text-transform: uppercase; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+        .match-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+        .match-header { background: #0f172a; padding: 6px 10px; font-size: 12px; font-weight: bold; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
+        .live-badge { background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+        .done-badge { background: #10b981; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+        .team-row { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-top: 1px solid #334155; }
+        .team-winner { background: rgba(16, 185, 129, 0.15); color: #34d399; font-weight: bold; }
+        .seed-badge { background: #334155; color: #f8fafc; font-size: 11px; font-weight: bold; padding: 2px 6px; border-radius: 4px; margin-right: 6px; }
+        .match-score { padding: 5px 10px; background: rgba(56, 189, 248, 0.1); color: #38bdf8; font-size: 12px; text-align: center; font-weight: bold; border-top: 1px dashed #334155; }
         /* CHẾ ĐỘ LƯỚI Ô SỐ */
         .bracket-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
         .slot { background: #0f172a; border: 1px solid #334155; padding: 12px; border-radius: 8px; display: flex; align-items: center; gap: 10px; }
         .slot-num { background: #38bdf8; color: #0f172a; font-weight: bold; width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .slot-name { font-size: 14px; font-weight: 600; word-break: break-word; }
-        .slot-empty { color: #64748b; font-style: italic; font-weight: normal; }
-        .slot-sealed { color: #fbbf24; }
-        /* CHẾ ĐỘ SƠ ĐỒ NHÁNH ĐẤU (BRACKET) */
-        .bracket-wrapper { display: flex; gap: 28px; overflow-x: auto; padding: 15px 5px; align-items: stretch; }
-        .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 220px; }
-        .round-title { text-align: center; font-size: 13px; text-transform: uppercase; color: #38bdf8; font-weight: bold; margin-bottom: 12px; letter-spacing: 0.5px; }
-        .match-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin: 8px 0; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
-        .team-row { padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; border-bottom: 1px solid #1e293b; }
-        .team-row:last-child { border-bottom: none; }
-        .seed-badge { background: #334155; color: #f8fafc; font-size: 11px; font-weight: bold; padding: 2px 6px; border-radius: 4px; min-width: 20px; text-align: center; }
-        .team-bye { color: #64748b; font-style: italic; }
-        .team-sealed { color: #fbbf24; font-weight: 600; }
-        .team-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 165px; }
     </style>
 </head>
 <body>
 <div class="container">
     <div class="header">
-        <h1>🏸 Bốc Thăm Nhánh Đấu Cầu Lông Trực Tuyến</h1>
-        <p style="color: #94a3b8; margin: 0;">Nhập mã Key được Ban Tổ Chức cấp để tiến hành chọn vị trí</p>
+        <h1>🏸 Bốc Thăm & Theo Dõi Trực Tiếp Giải Cầu Lông</h1>
+        <p style="color: #94a3b8; margin: 0;">Nhập mã Key để bốc thăm hoặc theo dõi kết quả từng trận theo thời gian thực</p>
     </div>
 
-    <!-- KHU VỰC BỐC THĂM CỦA VĐV -->
     <div class="box">
         <div class="key-input-group">
             <input type="text" id="maKeyInput" placeholder="NHẬP MÃ KEY (VD: CL-A1B2C3)">
             <button class="btn-primary" onclick="layGoiY()">Lấy 3 Số Bốc Thăm</button>
         </div>
-
         <div class="cards-area" id="cardsArea">
             <h3 id="vdvInfo" style="margin: 0; color: #38bdf8;"></h3>
             <div class="timer">Thời gian chọn còn lại: <span id="countdown">20</span> giây</div>
-            <p style="color: #cbd5e1; font-size: 14px;">Bấm vào 1 trong 3 ô bên dưới để chốt vị trí (hết giờ hệ thống tự chọn ngẫu nhiên):</p>
             <div class="choice-grid" id="choiceGrid"></div>
         </div>
     </div>
 
-    <!-- KHU VỰC HIỂN THỊ SƠ ĐỒ THEO TỪNG NỘI DUNG -->
     <div class="box">
         <div class="top-controls">
             <div class="tabs" id="tabsContainer"></div>
             <div class="view-toggle">
-                <button id="btnViewBracket" class="view-btn active" onclick="doiCheDoXem('bracket')">🌳 Sơ đồ nhánh đấu</button>
+                <button id="btnViewMatch" class="view-btn active" onclick="doiCheDoXem('match')">🏆 Bảng & Trận đấu</button>
                 <button id="btnViewGrid" class="view-btn" onclick="doiCheDoXem('grid')">▦ Lưới ô số</button>
             </div>
         </div>
         <div id="statusBanner" class="status-banner banner-locked">Đang tải dữ liệu giải đấu...</div>
+        <div id="groupsView" class="groups-wrapper"></div>
         <div id="bracketGrid" class="bracket-grid" style="display: none;"></div>
-        <div id="bracketTree" class="bracket-wrapper"></div>
     </div>
 </div>
 
 <script>
     const API_URL = "";
     let noiDungHienTai = null;
-    let cheDoXem = "bracket"; // Mặc định hiển thị Sơ đồ nhánh đấu
+    let cheDoXem = "match";
     let timerInterval = null;
     let duLieuCuoi = null;
 
     function doiCheDoXem(mode) {
         cheDoXem = mode;
-        document.getElementById("btnViewBracket").classList.toggle("active", mode === "bracket");
+        document.getElementById("btnViewMatch").classList.toggle("active", mode === "match");
         document.getElementById("btnViewGrid").classList.toggle("active", mode === "grid");
-        document.getElementById("bracketTree").style.display = mode === "bracket" ? "flex" : "none";
+        document.getElementById("groupsView").style.display = mode === "match" ? "grid" : "none";
         document.getElementById("bracketGrid").style.display = mode === "grid" ? "grid" : "none";
-        if (duLieuCuoi) renderNoiDungSoDo(duLieuCuoi);
+        if (duLieuCuoi) renderSoDo(duLieuCuoi);
     }
 
     async function taiDanhSachNoiDung() {
@@ -112,21 +104,18 @@
             if (list.length === 0) {
                 tabs.innerHTML = "";
                 document.getElementById("statusBanner").innerText = "Ban Tổ Chức chưa khởi tạo nội dung thi đấu nào.";
+                document.getElementById("groupsView").innerHTML = "";
                 document.getElementById("bracketGrid").innerHTML = "";
-                document.getElementById("bracketTree").innerHTML = "";
                 return;
             }
-
             if (!noiDungHienTai || !list.some(item => item.id === noiDungHienTai)) {
                 noiDungHienTai = list[0].id;
             }
-
             tabs.innerHTML = list.map(nd => `
                 <button class="tab-btn ${nd.id === noiDungHienTai ? 'active' : ''}" onclick="chonTab(${nd.id})">
-                    ${nd.ten_noi_dung} (${nd.so_luong_toi_da})
+                    ${nd.ten_noi_dung} (${nd.so_luong_toi_da} đội)
                 </button>
             `).join("");
-
             taiSoDo(noiDungHienTai);
         } catch (e) {
             document.getElementById("statusBanner").innerText = "Đang kết nối lại với máy chủ...";
@@ -144,114 +133,104 @@
         if (!res.ok) return;
         const data = await res.json();
         duLieuCuoi = data;
-        renderNoiDungSoDo(data);
+        renderSoDo(data);
     }
 
-    function renderNoiDungSoDo(data) {
+    function renderSoDo(data) {
+        const nd = data.noi_dung;
         const banner = document.getElementById("statusBanner");
-        const n = data.noi_dung.so_luong_toi_da;
-        if (data.noi_dung.da_cong_bo === 1) {
+        if (nd.da_cong_bo === 1) {
             banner.className = "status-banner banner-open";
-            banner.innerText = `🔓 ĐÃ CÔNG BỐ KẾT QUẢ CHÍNH THỨC — [${data.noi_dung.ten_noi_dung}] (${data.da_boc}/${data.tong_vdv} đã bốc)`;
+            banner.innerText = `🔓 ĐÃ CÔNG BỐ — [${nd.ten_noi_dung}] (${nd.so_bang} bảng • ${data.da_boc}/${data.tong_vdv} đã bốc)`;
         } else {
             banner.className = "status-banner banner-locked";
-            banner.innerText = `🔒 CHẾ ĐỘ NIÊM PHONG BẢO MẬT — [${data.noi_dung.ten_noi_dung}] (Đã bốc: ${data.da_boc}/${data.tong_vdv} — Chờ BTC mở niêm phong)`;
+            banner.innerText = `🔒 ĐANG NIÊM PHONG — [${nd.ten_noi_dung}] (${data.da_boc}/${data.tong_vdv} đã bốc)`;
         }
 
-        // 1. Render chế độ lưới ô số
-        const grid = document.getElementById("bracketGrid");
+        // 1. Lưới ô số
         let gridHtml = "";
-        for (let i = 1; i <= n; i++) {
+        for (let i = 1; i <= nd.so_luong_toi_da; i++) {
             const val = data.so_do[i];
-            let nameHtml = `<span class="slot-name slot-empty">Vị trí trống</span>`;
-            if (val) {
-                nameHtml = val.includes("NIÊM PHONG")
-                    ? `<span class="slot-name slot-sealed">${val}</span>`
-                    : `<span class="slot-name">${val}</span>`;
-            }
             gridHtml += `
                 <div class="slot">
                     <div class="slot-num">${i}</div>
-                    <div>${nameHtml}</div>
+                    <div>${val ? val : '<span style="color:#64748b;font-style:italic;">Vị trí trống</span>'}</div>
                 </div>
             `;
         }
-        grid.innerHTML = gridHtml;
+        document.getElementById("bracketGrid").innerHTML = gridHtml;
 
-        // 2. Render chế độ Sơ đồ nhánh đấu (Bracket) tự động tính lũy thừa 2 và BYE
-        const tree = document.getElementById("bracketTree");
-        let bracketSize = 2;
-        while (bracketSize < n) bracketSize *= 2;
-        const totalRounds = Math.log2(bracketSize);
+        // 2. Bảng đấu & từng trận (Trận 1, Trận 2...)
+        const soBang = nd.so_bang || 1;
+        const sizePerGroup = Math.ceil(nd.so_luong_toi_da / soBang);
+        const tenBangArr = ["A", "B", "C", "D"];
+        const kqMap = data.ket_qua || {};
+        let groupsHtml = "";
+        let matchNum = 1;
 
-        const layTenVong = (soTranConLai) => {
-            if (soTranConLai === 1) return "Chung Kết";
-            if (soTranConLai === 2) return "Bán Kết";
-            if (soTranConLai === 4) return "Tứ Kết";
-            return `Vòng 1/${soTranConLai}`;
-        };
+        for (let b = 0; b < soBang; b++) {
+            const startPos = b * sizePerGroup + 1;
+            const endPos = Math.min((b + 1) * sizePerGroup, nd.so_luong_toi_da);
+            const groupTitle = soBang > 1 ? `BẢNG ${tenBangArr[b]} (${endPos - startPos + 1} đội)` : `SƠ ĐỒ THI ĐẤU CHÍNH (${nd.so_luong_toi_da} đội)`;
 
-        let treeHtml = "";
-        for (let r = 0; r < totalRounds; r++) {
-            const matchCount = bracketSize / Math.pow(2, r + 1);
-            treeHtml += `<div class="round-col"><div class="round-title">${layTenVong(matchCount)}</div>`;
+            groupsHtml += `<div class="group-box"><h3 class="group-title">${groupTitle}</h3>`;
+            for (let p = startPos; p <= endPos; p += 2) {
+                const pos1 = p;
+                const pos2 = p + 1 <= endPos ? p + 1 : null;
+                const t1 = data.so_do[pos1] || "Chờ bốc thăm...";
+                const t2 = pos2 ? (data.so_do[pos2] || "Chờ bốc thăm...") : "Đặc cách (BYE)";
+                const matchKey = `M_${matchNum}`;
+                const kq = kqMap[matchKey];
 
-            for (let m = 0; m < matchCount; m++) {
-                if (r === 0) {
-                    const pos1 = m * 2 + 1;
-                    const pos2 = m * 2 + 2;
-                    const rowHtml = (pos) => {
-                        if (pos > n) {
-                            return `<div class="team-row"><span class="seed-badge">-</span><span class="team-bye">Đặc cách (BYE)</span></div>`;
-                        }
-                        const val = data.so_do[pos];
-                        if (!val) {
-                            return `<div class="team-row"><span class="seed-badge">${pos}</span><span class="team-bye">Chờ bốc thăm...</span></div>`;
-                        }
-                        const cls = val.includes("NIÊM PHONG") ? "team-sealed" : "team-name";
-                        return `<div class="team-row"><span class="seed-badge">${pos}</span><span class="${cls}" title="${val}">${val}</span></div>`;
-                    };
-                    treeHtml += `<div class="match-card">${rowHtml(pos1)}${rowHtml(pos2)}</div>`;
-                } else {
-                    treeHtml += `
-                        <div class="match-card">
-                            <div class="team-row"><span class="seed-badge">W</span><span class="team-bye">Thắng trận ${m * 2 + 1}</span></div>
-                            <div class="team-row"><span class="seed-badge">W</span><span class="team-bye">Thắng trận ${m * 2 + 2}</span></div>
+                let badgeHtml = `<span>Chờ đấu</span>`;
+                if (kq && kq.trang_thai === "dang_dau") badgeHtml = `<span class="live-badge">● TRỰC TIẾP</span>`;
+                if (kq && kq.trang_thai === "ket_thuc") badgeHtml = `<span class="done-badge">✓ ĐÃ XONG</span>`;
+
+                const win1 = kq && kq.nguoi_thang && kq.nguoi_thang === t1 ? "team-winner" : "";
+                const win2 = kq && kq.nguoi_thang && kq.nguoi_thang === t2 ? "team-winner" : "";
+                const scoreHtml = (kq && kq.ty_so) ? `<div class="match-score">Tỷ số: ${kq.ty_so}</div>` : "";
+
+                groupsHtml += `
+                    <div class="match-card">
+                        <div class="match-header">
+                            <span>TRẬN ${matchNum}</span>
+                            ${badgeHtml}
                         </div>
-                    `;
-                }
+                        <div class="team-row ${win1}">
+                            <span><span class="seed-badge">${pos1}</span>${t1}</span>
+                            ${win1 ? '🏆' : ''}
+                        </div>
+                        <div class="team-row ${win2}">
+                            <span><span class="seed-badge">${pos2 || '-'}</span>${t2}</span>
+                            ${win2 ? '🏆' : ''}
+                        </div>
+                        ${scoreHtml}
+                    </div>
+                `;
+                matchNum++;
             }
-            treeHtml += `</div>`;
+            groupsHtml += `</div>`;
         }
-        tree.innerHTML = treeHtml;
+        document.getElementById("groupsView").innerHTML = groupsHtml;
     }
 
     async function layGoiY() {
         const ma_key = document.getElementById("maKeyInput").value.trim();
         if (!ma_key) return alert("Vui lòng nhập mã Key của bạn!");
-
         const res = await fetch(`${API_URL}/api/vdv/lay-goi-y`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ ma_key })
         });
         const data = await res.json();
-        if (!res.ok) {
-            alert(data.detail || "Không thể lấy số bốc thăm!");
-            return;
-        }
-
+        if (!res.ok) return alert(data.detail || "Không thể lấy số!");
         noiDungHienTai = data.noi_dung_id;
         taiDanhSachNoiDung();
-
         document.getElementById("cardsArea").style.display = "block";
         document.getElementById("vdvInfo").innerText = `VĐV/Đội: ${data.ten_vdv} — Nội dung: ${data.ten_noi_dung}`;
-
-        const choiceGrid = document.getElementById("choiceGrid");
-        choiceGrid.innerHTML = data.cac_lua_chon.map(so => `
+        document.getElementById("choiceGrid").innerHTML = data.cac_lua_chon.map(so => `
             <button class="choice-btn" onclick="chotViTri(${so})">Vị trí số ${so}</button>
         `).join("");
-
         batDauDemNguoc(data.giay_con_lai, data.cac_lua_chon);
     }
 
@@ -259,14 +238,12 @@
         clearInterval(timerInterval);
         let conLai = giay;
         document.getElementById("countdown").innerText = conLai;
-
         timerInterval = setInterval(() => {
             conLai--;
             document.getElementById("countdown").innerText = conLai;
             if (conLai <= 0) {
                 clearInterval(timerInterval);
-                const ngauNhien = cacLuaChon[Math.floor(Math.random() * cacLuaChon.length)];
-                chotViTri(ngauNhien);
+                chotViTri(cacLuaChon[Math.floor(Math.random() * cacLuaChon.length)]);
             }
         }, 1000);
     }
