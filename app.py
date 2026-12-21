@@ -12,7 +12,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 limiter = Limiter(key_func=get_remote_address)
-app = FastAPI(title="Hệ Thống Bốc Thăm Cầu Lông Đa Nội Dung")
+app = FastAPI(title="Hệ Thống Bốc Thăm & Điều Hành Giải Cầu Lông")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -27,7 +27,7 @@ app.add_middleware(
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "BTC_CAULONG_2026")
 DB_PATH = "giaidau.db"
 MAX_NOI_DUNG = 5
-MAX_DOI_HE_THONG = 128  # Mở rộng tối đa lên 128 đội cho linh hoạt
+MAX_DOI_HE_THONG = 128
 
 def get_db():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -42,6 +42,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ten_noi_dung TEXT NOT NULL UNIQUE,
             so_luong_toi_da INTEGER NOT NULL DEFAULT 16,
+            so_bang INTEGER NOT NULL DEFAULT 1,
             da_cong_bo INTEGER NOT NULL DEFAULT 0
         )
     """)
@@ -58,6 +59,20 @@ def init_db():
             FOREIGN KEY (noi_dung_id) REFERENCES noi_dung(id) ON DELETE CASCADE
         )
     """)
+    # Bảng mới: Lưu kết quả từng trận đấu (Trận 1, Trận 2...)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ket_qua_tran (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            noi_dung_id INTEGER NOT NULL,
+            match_key TEXT NOT NULL,
+            tieu_de TEXT NOT NULL,
+            ty_so TEXT DEFAULT '',
+            nguoi_thang TEXT DEFAULT '',
+            trang_thai TEXT DEFAULT 'cho_dau',
+            UNIQUE(noi_dung_id, match_key),
+            FOREIGN KEY (noi_dung_id) REFERENCES noi_dung(id) ON DELETE CASCADE
+        )
+    """)
     c.execute("""
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,6 +81,11 @@ def init_db():
             chi_tiet TEXT NOT NULL
         )
     """)
+    # Nâng cấp DB cũ nếu chưa có cột so_bang
+    try:
+        c.execute("ALTER TABLE noi_dung ADD COLUMN so_bang INTEGER NOT NULL DEFAULT 1")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     conn.close()
 
@@ -85,7 +105,8 @@ def kiem_tra_admin(x_admin_pass: Optional[str]):
 # --- MODELS ---
 class TaoNoiDungReq(BaseModel):
     ten_noi_dung: str
-    so_luong_toi_da: Optional[int] = None  # Cho phép để trống -> tự lấy theo số người đăng ký
+    so_luong_toi_da: Optional[int] = None
+    so_bang: int = 1
     danh_sach_vdv: List[str]
 
 class KeyReq(BaseModel):
@@ -94,6 +115,14 @@ class KeyReq(BaseModel):
 class ChotViTriReq(BaseModel):
     ma_key: str
     vi_tri_chon: int
+
+class CapNhatTranReq(BaseModel):
+    noi_dung_id: int
+    match_key: str
+    tieu_de: str
+    ty_so: str = ""
+    nguoi_thang: str = ""
+    trang_thai: str = "cho_dau"  # cho_dau | dang_dau | ket_thuc
 
 # --- ROUTES GIAO DIỆN ---
 @app.get("/")
@@ -108,7 +137,7 @@ def trang_quan_tri():
 @app.get("/api/noi-dung")
 def lay_danh_sach_noi_dung():
     conn = get_db()
-    rows = conn.execute("SELECT id, ten_noi_dung, so_luong_toi_da, da_cong_bo FROM noi_dung ORDER BY id ASC").fetchall()
+    rows = conn.execute("SELECT id, ten_noi_dung, so_luong_toi_da, so_bang, da_cong_bo FROM noi_dung ORDER BY id ASC").fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
@@ -128,6 +157,10 @@ def lay_so_do(noi_dung_id: int):
         "SELECT COUNT(*) as cnt FROM van_dong_vien WHERE noi_dung_id = ?",
         (noi_dung_id,)
     ).fetchone()["cnt"]
+    matches = conn.execute(
+        "SELECT match_key, tieu_de, ty_so, nguoi_thang, trang_thai FROM ket_qua_tran WHERE noi_dung_id = ?",
+        (noi_dung_id,)
+    ).fetchall()
     conn.close()
 
     vi_tri_map = {}
@@ -137,11 +170,14 @@ def lay_so_do(noi_dung_id: int):
         else:
             vi_tri_map[v["vi_tri_chot"]] = "🔒 ĐÃ NIÊM PHONG"
 
+    ket_qua_map = {m["match_key"]: dict(m) for m in matches}
+
     return {
         "noi_dung": dict(nd),
         "tong_vdv": tong_vdv,
         "da_boc": len(vdvs),
-        "so_do": vi_tri_map
+        "so_do": vi_tri_map,
+        "ket_qua": ket_qua_map
     }
 
 @app.post("/api/vdv/lay-goi-y")
@@ -281,11 +317,13 @@ def admin_tong_quan(x_admin_pass: Optional[str] = Header(None)):
         JOIN noi_dung n ON v.noi_dung_id = n.id 
         ORDER BY n.id ASC, v.id ASC
     """).fetchall()
+    matches = conn.execute("SELECT * FROM ket_qua_tran").fetchall()
     logs = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 50").fetchall()
     conn.close()
     return {
         "noi_dung": [dict(r) for r in nds],
         "van_dong_vien": [dict(r) for r in vdvs],
+        "ket_qua_tran": [dict(r) for r in matches],
         "logs": [dict(r) for r in logs]
     }
 
@@ -300,8 +338,8 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
     if len(ds_sach) < 2:
         raise HTTPException(status_code=400, detail="Cần ít nhất 2 VĐV/Đội để tạo nội dung thi đấu!")
 
-    # Nếu Admin không nhập số tối đa -> tự động lấy đúng theo số người đăng ký
     so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_sach)
+    so_bang = data.so_bang if data.so_bang in (1, 2, 4) else 1
 
     if so_luong < 2 or so_luong > MAX_DOI_HE_THONG:
         raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI_HE_THONG}!")
@@ -319,8 +357,8 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
 
     try:
         cur = conn.execute(
-            "INSERT INTO noi_dung (ten_noi_dung, so_luong_toi_da, da_cong_bo) VALUES (?, ?, 0)",
-            (ten_nd, so_luong)
+            "INSERT INTO noi_dung (ten_noi_dung, so_luong_toi_da, so_bang, da_cong_bo) VALUES (?, ?, ?, 0)",
+            (ten_nd, so_luong, so_bang)
         )
         nd_id = cur.lastrowid
     except sqlite3.IntegrityError:
@@ -338,10 +376,28 @@ def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header
             (nd_id, ten_vdv, ma_key)
         )
 
-    ghi_log(conn, "TẠO NỘI DUNG MỚI", f"Tạo [{ten_nd}] ({len(ds_sach)}/{so_luong} vị trí)")
+    ghi_log(conn, "TẠO NỘI DUNG MỚI", f"Tạo [{ten_nd}] ({len(ds_sach)}/{so_luong} đội, {so_bang} bảng)")
     conn.commit()
     conn.close()
-    return {"thong_bao": f"Đã tạo thành công nội dung [{ten_nd}] ({len(ds_sach)}/{so_luong} vị trí)!"}
+    return {"thong_bao": f"Đã tạo thành công [{ten_nd}] ({len(ds_sach)}/{so_luong} đội, chia {so_bang} bảng)!"}
+
+@app.post("/api/admin/cap-nhat-tran")
+def admin_cap_nhat_tran(data: CapNhatTranReq, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    conn = get_db()
+    conn.execute("""
+        INSERT INTO ket_qua_tran (noi_dung_id, match_key, tieu_de, ty_so, nguoi_thang, trang_thai)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(noi_dung_id, match_key) DO UPDATE SET
+            tieu_de = excluded.tieu_de,
+            ty_so = excluded.ty_so,
+            nguoi_thang = excluded.nguoi_thang,
+            trang_thai = excluded.trang_thai
+    """, (data.noi_dung_id, data.match_key, data.tieu_de, data.ty_so, data.nguoi_thang, data.trang_thai))
+    ghi_log(conn, "CẬP NHẬT TRẬN ĐẤU", f"{data.tieu_de} | Tỷ số: {data.ty_so or '-'} | Thắng: {data.nguoi_thang or '-'}")
+    conn.commit()
+    conn.close()
+    return {"thong_bao": f"Đã cập nhật kết quả {data.tieu_de}!"}
 
 @app.post("/api/admin/cong-bo/{noi_dung_id}")
 def admin_cong_bo(noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
@@ -369,6 +425,7 @@ def admin_xoa_noi_dung(noi_dung_id: int, x_admin_pass: Optional[str] = Header(No
         conn.close()
         raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
 
+    conn.execute("DELETE FROM ket_qua_tran WHERE noi_dung_id = ?", (noi_dung_id,))
     conn.execute("DELETE FROM van_dong_vien WHERE noi_dung_id = ?", (noi_dung_id,))
     conn.execute("DELETE FROM noi_dung WHERE id = ?", (noi_dung_id,))
     ghi_log(conn, "XÓA NỘI DUNG", f"Đã xóa toàn bộ nội dung [{nd['ten_noi_dung']}]")
