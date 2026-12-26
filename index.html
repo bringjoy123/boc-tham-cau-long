@@ -3,96 +3,73 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bốc Thăm & Theo Dõi Trực Tiếp Giải Cầu Lông</title>
+    <title>Giải Đấu Cầu Lông Trực Tuyến</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 15px; }
-        .container { max-width: 1200px; margin: 0 auto; }
-        .header { text-align: center; padding: 18px 10px; }
-        .header h1 { color: #38bdf8; margin: 0 0 8px 0; font-size: 24px; text-transform: uppercase; }
+        .container { max-width: 1300px; margin: 0 auto; }
+        .header { text-align: center; padding: 16px 10px; }
+        .header h1 { color: #38bdf8; margin: 0 0 6px 0; font-size: 24px; text-transform: uppercase; }
         .box { background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; margin-bottom: 20px; }
-        .key-input-group { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-        input { padding: 12px 16px; border-radius: 8px; border: 2px solid #475569; background: #0f172a; color: white; font-size: 16px; text-transform: uppercase; text-align: center; width: 220px; }
-        button { padding: 10px 18px; border-radius: 8px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; }
-        .btn-primary { background: #0284c7; color: white; font-size: 16px; padding: 12px 24px; }
-        .cards-area { display: none; text-align: center; margin-top: 20px; padding-top: 20px; border-top: 1px dashed #475569; }
-        .timer { font-size: 22px; font-weight: bold; color: #fbbf24; margin: 10px 0; }
-        .choice-grid { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; margin-top: 15px; }
-        .choice-btn { background: linear-gradient(135deg, #10b981, #059669); color: white; font-size: 22px; padding: 20px 35px; border-radius: 12px; }
-        .top-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
-        .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .login-grid { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; align-items: center; }
+        input, select { padding: 11px 14px; border-radius: 8px; border: 2px solid #475569; background: #0f172a; color: white; font-size: 14px; }
+        button { padding: 11px 20px; border-radius: 8px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: white; }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
         .tab-btn { background: #334155; color: #cbd5e1; padding: 10px 16px; }
         .tab-btn.active { background: #38bdf8; color: #0f172a; }
-        .view-toggle { display: flex; gap: 6px; background: #0f172a; padding: 4px; border-radius: 8px; }
-        .view-btn { background: transparent; color: #94a3b8; padding: 8px 14px; font-size: 13px; }
-        .view-btn.active { background: #1e293b; color: #38bdf8; }
-        .status-banner { padding: 12px; border-radius: 8px; margin-bottom: 15px; font-weight: bold; text-align: center; }
+        .status-banner { padding: 12px; border-radius: 8px; margin-bottom: 14px; font-weight: bold; text-align: center; font-size: 14px; }
         .banner-locked { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid #f59e0b; }
         .banner-open { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid #10b981; }
-        /* CHẾ ĐỘ CHIA BẢNG & TRẬN ĐẤU */
-        .groups-wrapper { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
-        .group-box { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
-        .group-title { margin: 0 0 12px 0; color: #38bdf8; font-size: 16px; text-align: center; text-transform: uppercase; border-bottom: 1px solid #334155; padding-bottom: 8px; }
-        .match-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
-        .match-header { background: #0f172a; padding: 6px 10px; font-size: 12px; font-weight: bold; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
-        .live-badge { background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-        .done-badge { background: #10b981; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-        .team-row { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-top: 1px solid #334155; }
-        .team-winner { background: rgba(16, 185, 129, 0.15); color: #34d399; font-weight: bold; }
-        .seed-badge { background: #334155; color: #f8fafc; font-size: 11px; font-weight: bold; padding: 2px 6px; border-radius: 4px; margin-right: 6px; }
-        .match-score { padding: 5px 10px; background: rgba(56, 189, 248, 0.1); color: #38bdf8; font-size: 12px; text-align: center; font-weight: bold; border-top: 1px dashed #334155; }
-        /* CHẾ ĐỘ LƯỚI Ô SỐ */
-        .bracket-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-        .slot { background: #0f172a; border: 1px solid #334155; padding: 12px; border-radius: 8px; display: flex; align-items: center; gap: 10px; }
-        .slot-num { background: #38bdf8; color: #0f172a; font-weight: bold; width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .champ-banner { background: linear-gradient(90deg, #f59e0b, #eab308); color: #0f172a; padding: 14px; border-radius: 10px; text-align: center; font-weight: 800; font-size: 18px; margin-bottom: 16px; }
+        /* SƠ ĐỒ NHÁNH ĐẤU TOÀN GIẢI */
+        .bracket-wrapper { display: flex; gap: 24px; overflow-x: auto; padding: 10px 4px; align-items: stretch; }
+        .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 245px; flex-shrink: 0; }
+        .round-title { text-align: center; font-size: 13px; text-transform: uppercase; color: #38bdf8; font-weight: bold; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #334155; }
+        .match-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin: 8px 0; overflow: hidden; }
+        .match-card.live { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.3); }
+        .match-header { background: #162235; padding: 5px 10px; font-size: 11px; font-weight: bold; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
+        .badge-live { background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+        .badge-done { background: #10b981; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+        .team-row { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-top: 1px solid #1e293b; }
+        .team-winner { background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: bold; }
+        .team-bye { color: #64748b; font-style: italic; }
+        .team-sealed { color: #fbbf24; font-weight: 600; }
+        .match-score { padding: 4px 10px; background: rgba(56, 189, 248, 0.1); color: #38bdf8; font-size: 12px; text-align: center; font-weight: bold; border-top: 1px dashed #334155; }
     </style>
 </head>
 <body>
 <div class="container">
     <div class="header">
-        <h1>🏸 Bốc Thăm & Theo Dõi Trực Tiếp Giải Cầu Lông</h1>
-        <p style="color: #94a3b8; margin: 0;">Nhập mã Key để bốc thăm hoặc theo dõi kết quả từng trận theo thời gian thực</p>
+        <h1>🏸 Giải Đấu Cầu Lông Trực Tuyến</h1>
+        <p style="color: #94a3b8; margin: 0;">Đăng nhập bằng Họ tên & MSSV để hệ thống bốc thăm tự động — Theo dõi trực tiếp đến Chung kết</p>
     </div>
 
+    <!-- KHU VỰC ĐĂNG NHẬP & BỐC THĂM TỰ ĐỘNG -->
     <div class="box">
-        <div class="key-input-group">
-            <input type="text" id="maKeyInput" placeholder="NHẬP MÃ KEY (VD: CL-A1B2C3)">
-            <button class="btn-primary" onclick="layGoiY()">Lấy 3 Số Bốc Thăm</button>
-        </div>
-        <div class="cards-area" id="cardsArea">
-            <h3 id="vdvInfo" style="margin: 0; color: #38bdf8;"></h3>
-            <div class="timer">Thời gian chọn còn lại: <span id="countdown">20</span> giây</div>
-            <div class="choice-grid" id="choiceGrid"></div>
+        <div class="login-grid">
+            <select id="selectNoiDungBoc" style="min-width: 200px;"></select>
+            <input type="text" id="hoTenInput" placeholder="Nhập Họ và Tên đúng đăng ký" style="min-width: 220px;">
+            <input type="text" id="mssvInput" placeholder="Nhập MSSV" style="width: 150px; text-transform: uppercase;">
+            <button class="btn-primary" onclick="bocThamTuDong()">🎲 Bốc Thăm Tự Động</button>
         </div>
     </div>
 
+    <!-- KHU VỰC SƠ ĐỒ THI ĐẤU TRỰC TIẾP -->
     <div class="box">
-        <div class="top-controls">
-            <div class="tabs" id="tabsContainer"></div>
-            <div class="view-toggle">
-                <button id="btnViewMatch" class="view-btn active" onclick="doiCheDoXem('match')">🏆 Bảng & Trận đấu</button>
-                <button id="btnViewGrid" class="view-btn" onclick="doiCheDoXem('grid')">▦ Lưới ô số</button>
-            </div>
-        </div>
+        <div class="tabs" id="tabsContainer"></div>
+        <div id="champBanner"></div>
         <div id="statusBanner" class="status-banner banner-locked">Đang tải dữ liệu giải đấu...</div>
-        <div id="groupsView" class="groups-wrapper"></div>
-        <div id="bracketGrid" class="bracket-grid" style="display: none;"></div>
+        <div id="bracketTree" class="bracket-wrapper"></div>
     </div>
 </div>
 
 <script>
     const API_URL = "";
     let noiDungHienTai = null;
-    let cheDoXem = "match";
-    let timerInterval = null;
-    let duLieuCuoi = null;
 
-    function doiCheDoXem(mode) {
-        cheDoXem = mode;
-        document.getElementById("btnViewMatch").classList.toggle("active", mode === "match");
-        document.getElementById("btnViewGrid").classList.toggle("active", mode === "grid");
-        document.getElementById("groupsView").style.display = mode === "match" ? "grid" : "none";
-        document.getElementById("bracketGrid").style.display = mode === "grid" ? "grid" : "none";
-        if (duLieuCuoi) renderSoDo(duLieuCuoi);
+    function esc(str) {
+        return String(str || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
 
     async function taiDanhSachNoiDung() {
@@ -100,22 +77,29 @@
             const res = await fetch(`${API_URL}/api/noi-dung`);
             const list = await res.json();
             const tabs = document.getElementById("tabsContainer");
+            const sel = document.getElementById("selectNoiDungBoc");
 
             if (list.length === 0) {
                 tabs.innerHTML = "";
+                sel.innerHTML = `<option value="">Chưa có nội dung</option>`;
                 document.getElementById("statusBanner").innerText = "Ban Tổ Chức chưa khởi tạo nội dung thi đấu nào.";
-                document.getElementById("groupsView").innerHTML = "";
-                document.getElementById("bracketGrid").innerHTML = "";
+                document.getElementById("bracketTree").innerHTML = "";
                 return;
             }
             if (!noiDungHienTai || !list.some(item => item.id === noiDungHienTai)) {
                 noiDungHienTai = list[0].id;
             }
+            const curSel = sel.value;
+            sel.innerHTML = list.map(nd => `<option value="${nd.id}">${esc(nd.ten_noi_dung)}</option>`).join("");
+            if (curSel && list.some(x => String(x.id) === curSel)) sel.value = curSel;
+            else sel.value = noiDungHienTai;
+
             tabs.innerHTML = list.map(nd => `
                 <button class="tab-btn ${nd.id === noiDungHienTai ? 'active' : ''}" onclick="chonTab(${nd.id})">
-                    ${nd.ten_noi_dung} (${nd.so_luong_toi_da} đội)
+                    ${esc(nd.ten_noi_dung)} (${nd.so_luong_toi_da} đội)
                 </button>
             `).join("");
+
             taiSoDo(noiDungHienTai);
         } catch (e) {
             document.getElementById("statusBanner").innerText = "Đang kết nối lại với máy chủ...";
@@ -124,6 +108,7 @@
 
     function chonTab(id) {
         noiDungHienTai = id;
+        document.getElementById("selectNoiDungBoc").value = id;
         taiDanhSachNoiDung();
     }
 
@@ -132,133 +117,135 @@
         const res = await fetch(`${API_URL}/api/so-do/${id}`);
         if (!res.ok) return;
         const data = await res.json();
-        duLieuCuoi = data;
-        renderSoDo(data);
+        renderBracket(data);
     }
 
-    function renderSoDo(data) {
+    function tenVongDau(r, totalRounds) {
+        const rem = totalRounds - r;
+        if (rem === 0) return "🏆 Chung Kết";
+        if (rem === 1) return "Bán Kết";
+        if (rem === 2) return "Tứ Kết";
+        return `Vòng ${r}`;
+    }
+
+    function renderBracket(data) {
         const nd = data.noi_dung;
         const banner = document.getElementById("statusBanner");
+        const modeTxt = nd.che_do_so_do === "group_8" ? "Chia bảng 8 đội" : "Loại trực tiếp";
         if (nd.da_cong_bo === 1) {
             banner.className = "status-banner banner-open";
-            banner.innerText = `🔓 ĐÃ CÔNG BỐ — [${nd.ten_noi_dung}] (${nd.so_bang} bảng • ${data.da_boc}/${data.tong_vdv} đã bốc)`;
+            banner.innerText = `🔓 ĐÃ CÔNG BỐ — [${nd.ten_noi_dung}] (${modeTxt} • ${data.da_boc}/${data.tong_vdv} đã bốc)`;
         } else {
             banner.className = "status-banner banner-locked";
-            banner.innerText = `🔒 ĐANG NIÊM PHONG — [${nd.ten_noi_dung}] (${data.da_boc}/${data.tong_vdv} đã bốc)`;
+            banner.innerText = `🔒 CHẾ ĐỘ NIÊM PHONG — [${nd.ten_noi_dung}] (${data.da_boc}/${data.tong_vdv} đã bốc — Chờ BTC mở niêm phong)`;
         }
 
-        // 1. Lưới ô số
-        let gridHtml = "";
-        for (let i = 1; i <= nd.so_luong_toi_da; i++) {
-            const val = data.so_do[i];
-            gridHtml += `
-                <div class="slot">
-                    <div class="slot-num">${i}</div>
-                    <div>${val ? val : '<span style="color:#64748b;font-style:italic;">Vị trí trống</span>'}</div>
-                </div>
-            `;
-        }
-        document.getElementById("bracketGrid").innerHTML = gridHtml;
-
-        // 2. Bảng đấu & từng trận (Trận 1, Trận 2...)
-        const soBang = nd.so_bang || 1;
-        const sizePerGroup = Math.ceil(nd.so_luong_toi_da / soBang);
-        const tenBangArr = ["A", "B", "C", "D"];
+        const n = nd.so_luong_toi_da;
+        let bracketSize = 2;
+        while (bracketSize < n) bracketSize *= 2;
+        if (nd.che_do_so_do === "group_8" && bracketSize < 8) bracketSize = 8;
+        const totalRounds = Math.log2(bracketSize);
         const kqMap = data.ket_qua || {};
-        let groupsHtml = "";
-        let matchNum = 1;
+        const tenBangArr = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-        for (let b = 0; b < soBang; b++) {
-            const startPos = b * sizePerGroup + 1;
-            const endPos = Math.min((b + 1) * sizePerGroup, nd.so_luong_toi_da);
-            const groupTitle = soBang > 1 ? `BẢNG ${tenBangArr[b]} (${endPos - startPos + 1} đội)` : `SƠ ĐỒ THI ĐẤU CHÍNH (${nd.so_luong_toi_da} đội)`;
+        const rounds = [];
+        let globalMatchNo = 1;
 
-            groupsHtml += `<div class="group-box"><h3 class="group-title">${groupTitle}</h3>`;
-            for (let p = startPos; p <= endPos; p += 2) {
-                const pos1 = p;
-                const pos2 = p + 1 <= endPos ? p + 1 : null;
-                const t1 = data.so_do[pos1] || "Chờ bốc thăm...";
-                const t2 = pos2 ? (data.so_do[pos2] || "Chờ bốc thăm...") : "Đặc cách (BYE)";
-                const matchKey = `M_${matchNum}`;
-                const kq = kqMap[matchKey];
+        for (let r = 1; r <= totalRounds; r++) {
+            const matchCount = bracketSize / Math.pow(2, r);
+            const matches = [];
+            for (let m = 0; m < matchCount; m++) {
+                let t1 = "", t2 = "";
+                if (r === 1) {
+                    const p1 = m * 2 + 1;
+                    const p2 = m * 2 + 2;
+                    t1 = p1 > n ? "BYE" : (data.so_do[String(p1)] || `Chờ bốc (#${p1})`);
+                    t2 = p2 > n ? "BYE" : (data.so_do[String(p2)] || `Chờ bốc (#${p2})`);
+                } else {
+                    const prev1 = rounds[r - 2][m * 2];
+                    const prev2 = rounds[r - 2][m * 2 + 1];
+                    t1 = prev1.winner || `Thắng Trận ${prev1.matchNo}`;
+                    t2 = prev2.winner || `Thắng Trận ${prev2.matchNo}`;
+                }
 
-                let badgeHtml = `<span>Chờ đấu</span>`;
-                if (kq && kq.trang_thai === "dang_dau") badgeHtml = `<span class="live-badge">● TRỰC TIẾP</span>`;
-                if (kq && kq.trang_thai === "ket_thuc") badgeHtml = `<span class="done-badge">✓ ĐÃ XONG</span>`;
+                const saved = kqMap[`${r}_${m}`] || { ty_so: "", nguoi_thang: "", trang_thai: "cho_dau" };
+                let winner = saved.nguoi_thang || "";
+                if (!winner && r === 1 && nd.da_cong_bo === 1) {
+                    if (t2 === "BYE" && !t1.startsWith("Chờ bốc") && t1 !== "BYE") winner = t1;
+                    else if (t1 === "BYE" && !t2.startsWith("Chờ bốc") && t2 !== "BYE") winner = t2;
+                }
 
-                const win1 = kq && kq.nguoi_thang && kq.nguoi_thang === t1 ? "team-winner" : "";
-                const win2 = kq && kq.nguoi_thang && kq.nguoi_thang === t2 ? "team-winner" : "";
-                const scoreHtml = (kq && kq.ty_so) ? `<div class="match-score">Tỷ số: ${kq.ty_so}</div>` : "";
+                let groupTag = "";
+                if (nd.che_do_so_do === "group_8" && r <= 3 && bracketSize >= 16) {
+                    const matchesPerGroup = 8 / Math.pow(2, r);
+                    const gIdx = Math.floor(m / matchesPerGroup);
+                    groupTag = `Bảng ${tenBangArr[gIdx] || (gIdx + 1)} • `;
+                }
 
-                groupsHtml += `
-                    <div class="match-card">
-                        <div class="match-header">
-                            <span>TRẬN ${matchNum}</span>
-                            ${badgeHtml}
-                        </div>
-                        <div class="team-row ${win1}">
-                            <span><span class="seed-badge">${pos1}</span>${t1}</span>
-                            ${win1 ? '🏆' : ''}
-                        </div>
-                        <div class="team-row ${win2}">
-                            <span><span class="seed-badge">${pos2 || '-'}</span>${t2}</span>
-                            ${win2 ? '🏆' : ''}
-                        </div>
+                matches.push({
+                    matchNo: globalMatchNo++,
+                    label: `${groupTag}TRẬN ${globalMatchNo - 1}`,
+                    t1, t2,
+                    tySo: saved.ty_so || "",
+                    trangThai: saved.trang_thai || "cho_dau",
+                    winner
+                });
+            }
+            rounds.push(matches);
+        }
+
+        // Hiển thị Nhà Vô Địch nếu trận Chung kết đã xong
+        const finalMatch = rounds[totalRounds - 1][0];
+        document.getElementById("champBanner").innerHTML = (finalMatch && finalMatch.winner)
+            ? `<div class="champ-banner">🏆 NHÀ VÔ ĐỊCH [${esc(nd.ten_noi_dung)}]: ${esc(finalMatch.winner)}</div>`
+            : "";
+
+        let html = "";
+        for (let r = 0; r < totalRounds; r++) {
+            html += `<div class="round-col"><div class="round-title">${tenVongDau(r + 1, totalRounds)}</div>`;
+            rounds[r].forEach(m => {
+                let badge = `<span>Chờ đấu</span>`;
+                if (m.trangThai === "dang_dau") badge = `<span class="badge-live">● ĐANG ĐẤU</span>`;
+                if (m.trangThai === "ket_thuc") badge = `<span class="badge-done">✓ ĐÃ XONG</span>`;
+
+                const renderTeam = (name) => {
+                    const isWin = m.winner && m.winner === name;
+                    const cls = isWin ? "team-winner" : (name === "BYE" || name.startsWith("Chờ") || name.startsWith("Thắng") ? "team-bye" : (name.includes("NIÊM PHONG") ? "team-sealed" : ""));
+                    return `<div class="team-row ${cls}"><span>${esc(name)}</span>${isWin ? "🏆" : ""}</div>`;
+                };
+
+                const scoreHtml = m.tySo ? `<div class="match-score">Tỷ số: ${esc(m.tySo)}</div>` : "";
+                html += `
+                    <div class="match-card ${m.trangThai === 'dang_dau' ? 'live' : ''}">
+                        <div class="match-header"><span>${esc(m.label)}</span>${badge}</div>
+                        ${renderTeam(m.t1)}
+                        ${renderTeam(m.t2)}
                         ${scoreHtml}
                     </div>
                 `;
-                matchNum++;
-            }
-            groupsHtml += `</div>`;
+            });
+            html += `</div>`;
         }
-        document.getElementById("groupsView").innerHTML = groupsHtml;
+        document.getElementById("bracketTree").innerHTML = html;
     }
 
-    async function layGoiY() {
-        const ma_key = document.getElementById("maKeyInput").value.trim();
-        if (!ma_key) return alert("Vui lòng nhập mã Key của bạn!");
-        const res = await fetch(`${API_URL}/api/vdv/lay-goi-y`, {
+    async function bocThamTuDong() {
+        const noi_dung_id = parseInt(document.getElementById("selectNoiDungBoc").value);
+        const ho_ten = document.getElementById("hoTenInput").value.trim();
+        const mssv = document.getElementById("mssvInput").value.trim();
+        if (!noi_dung_id) return alert("Chưa có nội dung thi đấu!");
+        if (!ho_ten || !mssv) return alert("Vui lòng nhập đầy đủ Họ và tên và MSSV!");
+
+        const res = await fetch(`${API_URL}/api/vdv/boc-tham-tu-dong`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ma_key })
+            body: JSON.stringify({ noi_dung_id, ho_ten, mssv })
         });
         const data = await res.json();
-        if (!res.ok) return alert(data.detail || "Không thể lấy số!");
-        noiDungHienTai = data.noi_dung_id;
-        taiDanhSachNoiDung();
-        document.getElementById("cardsArea").style.display = "block";
-        document.getElementById("vdvInfo").innerText = `VĐV/Đội: ${data.ten_vdv} — Nội dung: ${data.ten_noi_dung}`;
-        document.getElementById("choiceGrid").innerHTML = data.cac_lua_chon.map(so => `
-            <button class="choice-btn" onclick="chotViTri(${so})">Vị trí số ${so}</button>
-        `).join("");
-        batDauDemNguoc(data.giay_con_lai, data.cac_lua_chon);
-    }
+        if (!res.ok) return alert(data.detail || "Không thể bốc thăm!");
 
-    function batDauDemNguoc(giay, cacLuaChon) {
-        clearInterval(timerInterval);
-        let conLai = giay;
-        document.getElementById("countdown").innerText = conLai;
-        timerInterval = setInterval(() => {
-            conLai--;
-            document.getElementById("countdown").innerText = conLai;
-            if (conLai <= 0) {
-                clearInterval(timerInterval);
-                chotViTri(cacLuaChon[Math.floor(Math.random() * cacLuaChon.length)]);
-            }
-        }, 1000);
-    }
-
-    async function chotViTri(viTri) {
-        clearInterval(timerInterval);
-        const ma_key = document.getElementById("maKeyInput").value.trim();
-        const res = await fetch(`${API_URL}/api/vdv/chot-vi-tri`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ma_key, vi_tri_chon: viTri })
-        });
-        const data = await res.json();
-        document.getElementById("cardsArea").style.display = "none";
-        alert(data.thong_bao || data.detail);
+        alert(data.thong_bao);
+        noiDungHienTai = noi_dung_id;
         taiDanhSachNoiDung();
     }
 
