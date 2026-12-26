@@ -352,4 +352,168 @@ def admin_tong_quan(request: Request, x_admin_pass: Optional[str] = Header(None)
         ORDER BY n.id ASC, v.id ASC
     """)
     matches = db.fetchall("SELECT * FROM v2_tran_dau")
-    logs = db.fetchall("SELECT * FROM v2_audit_log ORDER BY
+    logs = db.fetchall("SELECT * FROM v2_audit_log ORDER BY id DESC LIMIT 60")
+    db.close()
+    return {
+        "noi_dung": [bo_sung_thoi_gian(r) for r in nds],
+        "van_dong_vien": vdvs,
+        "ket_qua_tran": matches,
+        "logs": logs
+    }
+
+@app.post("/api/admin/tao-noi-dung")
+def admin_tao_noi_dung(request: Request, data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    ten_nd = data.ten_noi_dung.strip()
+    if not ten_nd:
+        raise HTTPException(status_code=400, detail="Tên nội dung không được để trống!")
+
+    che_do = data.che_do_so_do if data.che_do_so_do in ("direct", "group_8") else "direct"
+    ds_hop_le = []
+    mssv_seen = set()
+
+    for idx, line in enumerate(data.danh_sach_vdv, start=1):
+        raw = line.strip()
+        if not raw:
+            continue
+        if "|" not in raw:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Dòng {idx} ('{raw}') sai định dạng! Vui lòng nhập theo mẫu: Họ và tên | MSSV"
+            )
+        parts = raw.split("|", 1)
+        ten_vdv = re.sub(r"\s+", " ", parts[0].strip())
+        mssv_vdv = chuan_hoa_mssv(parts[1])
+        if not ten_vdv or not mssv_vdv:
+            raise HTTPException(status_code=400, detail=f"Dòng {idx} bị thiếu Họ tên hoặc MSSV!")
+        if mssv_vdv in mssv_seen:
+            raise HTTPException(status_code=400, detail=f"MSSV '{mssv_vdv}' bị trùng lặp trong danh sách!")
+        mssv_seen.add(mssv_vdv)
+        ds_hop_le.append((ten_vdv, mssv_vdv))
+
+    if len(ds_hop_le) < 2:
+        raise HTTPException(status_code=400, detail="Cần ít nhất 2 VĐV/Đội để tạo nội dung thi đấu!")
+
+    so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_hop_le)
+    if so_luong < 2 or so_luong > MAX_DOI_HE_THONG:
+        raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI_HE_THONG}!")
+    if len(ds_hop_le) > so_luong:
+        raise HTTPException(status_code=400, detail=f"Danh sách có {len(ds_hop_le)} đội, vượt quá giới hạn {so_luong} vị trí!")
+
+    db = DBConnection()
+    so_nd = db.fetchone("SELECT COUNT(*) as cnt FROM v2_noi_dung")["cnt"]
+    if so_nd >= MAX_NOI_DUNG:
+        db.close()
+        raise HTTPException(status_code=400, detail=f"Hệ thống chỉ cho phép tối đa {MAX_NOI_DUNG} nội dung cùng lúc!")
+
+    try:
+        if USE_POSTGRES:
+            nd_id = db.fetchone(
+                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo, han_boc_tham) VALUES (?, ?, ?, 0, 0) RETURNING id",
+                (ten_nd, so_luong, che_do)
+            )["id"]
+        else:
+            cur = db.execute(
+                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo, han_boc_tham) VALUES (?, ?, ?, 0, 0)",
+                (ten_nd, so_luong, che_do)
+            )
+            nd_id = cur.lastrowid
+
+        for ten_vdv, mssv_vdv in ds_hop_le:
+            db.execute(
+                "INSERT INTO v2_vdv (noi_dung_id, ten, mssv) VALUES (?, ?, ?)",
+                (nd_id, ten_vdv, mssv_vdv)
+            )
+        ghi_log(db, "TẠO NỘI DUNG", f"Tạo [{ten_nd}] ({len(ds_hop_le)}/{so_luong} đội, chế độ: {che_do})", get_remote_address(request))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        db.close()
+        raise HTTPException(status_code=400, detail=f"Không thể tạo nội dung (có thể bị trùng tên): {str(e)}")
+
+    db.close()
+    return {"thong_bao": f"Đã tạo [{ten_nd}] ({len(ds_hop_le)} đội). Bấm 'Mở bốc thăm 15p' khi sẵn sàng!"}
+
+@app.post("/api/admin/mo-boc-tham/{noi_dung_id}")
+def admin_mo_boc_tham(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    if not nd:
+        db.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
+
+    han_moi = int(time.time()) + THOI_GIAN_BOC_THAM_GIAY
+    db.execute("UPDATE v2_noi_dung SET han_boc_tham = ? WHERE id = ?", (han_moi, noi_dung_id))
+    ghi_log(db, "MỞ BỐC THĂM 15 PHÚT", f"Nội dung [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã mở cổng bốc thăm 15 phút cho [{nd['ten_noi_dung']}]!"}
+
+@app.post("/api/admin/dong-boc-tham/{noi_dung_id}")
+def admin_dong_boc_tham(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    if not nd:
+        db.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
+
+    db.execute("UPDATE v2_noi_dung SET han_boc_tham = 1 WHERE id = ?", (noi_dung_id,))
+    ghi_log(db, "ĐÓNG CỔNG BỐC THĂM", f"Nội dung [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã đóng cổng bốc thăm cho [{nd['ten_noi_dung']}]!"}
+
+@app.post("/api/admin/cap-nhat-tran")
+def admin_cap_nhat_tran(request: Request, data: CapNhatTranReq, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    db = DBConnection()
+    db.execute("""
+        INSERT INTO v2_tran_dau (noi_dung_id, round_idx, match_idx, tieu_de, ty_so, nguoi_thang, trang_thai, san_dau)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(noi_dung_id, round_idx, match_idx) DO UPDATE SET
+            tieu_de = excluded.tieu_de,
+            ty_so = excluded.ty_so,
+            nguoi_thang = excluded.nguoi_thang,
+            trang_thai = excluded.trang_thai,
+            san_dau = excluded.san_dau
+    """, (data.noi_dung_id, data.round_idx, data.match_idx, data.tieu_de, data.ty_so, data.nguoi_thang, data.trang_thai, data.san_dau))
+    ghi_log(db, "CẬP NHẬT TRẬN", f"{data.tieu_de} | {data.san_dau or 'Chưa xếp sân'} | Tỷ số: {data.ty_so or '-'} | Thắng: {data.nguoi_thang or '-'}", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã lưu {data.tieu_de}!"}
+
+@app.post("/api/admin/cong-bo/{noi_dung_id}")
+def admin_cong_bo(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    if not nd:
+        db.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
+
+    trang_thai_moi = 0 if nd["da_cong_bo"] == 1 else 1
+    db.execute("UPDATE v2_noi_dung SET da_cong_bo = ? WHERE id = ?", (trang_thai_moi, noi_dung_id))
+    hanh_dong = "MỞ NIÊM PHONG CÔNG BỐ" if trang_thai_moi == 1 else "KHÓA LẠI NIÊM PHONG"
+    ghi_log(db, hanh_dong, f"Nội dung [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã {hanh_dong.lower()} cho [{nd['ten_noi_dung']}]!"}
+
+@app.delete("/api/admin/xoa-noi-dung/{noi_dung_id}")
+def admin_xoa_noi_dung(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+    kiem_tra_admin(x_admin_pass)
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    if not nd:
+        db.close()
+        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
+
+    db.execute("DELETE FROM v2_tran_dau WHERE noi_dung_id = ?", (noi_dung_id,))
+    db.execute("DELETE FROM v2_vdv WHERE noi_dung_id = ?", (noi_dung_id,))
+    db.execute("DELETE FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    ghi_log(db, "XÓA NỘI DUNG", f"Đã xóa [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã xóa nội dung [{nd['ten_noi_dung']}]!"}
