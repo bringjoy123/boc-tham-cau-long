@@ -32,7 +32,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Lớp bảo mật Header chống clickjacking & đánh cắp dữ liệu
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -46,7 +45,6 @@ DB_PATH = "giaidau_v2.db"
 MAX_NOI_DUNG = 5
 MAX_DOI_HE_THONG = 128
 
-# --- BỘ KẾT NỐI ĐA CƠ SỞ DỮ LIỆU (POSTGRESQL / SQLITE) ---
 class DBConnection:
     def __init__(self):
         if USE_POSTGRES:
@@ -115,6 +113,7 @@ def init_db():
             ty_so TEXT DEFAULT '',
             nguoi_thang TEXT DEFAULT '',
             trang_thai TEXT DEFAULT 'cho_dau',
+            san_dau TEXT DEFAULT '',
             UNIQUE(noi_dung_id, round_idx, match_idx)
         )
     """)
@@ -128,325 +127,15 @@ def init_db():
         )
     """)
     db.commit()
+    # Tự động bổ sung cột san_dau nếu DB cũ trên Neon chưa có
+    try:
+        db.execute("ALTER TABLE v2_tran_dau ADD COLUMN san_dau TEXT DEFAULT ''")
+        db.commit()
+    except Exception:
+        db.rollback()
     db.close()
 
 init_db()
 
 def chuan_hoa_ten(s: str) -> str:
-    return re.sub(r"\s+", " ", s.strip().lower())
-
-def chuan_hoa_mssv(s: str) -> str:
-    return re.sub(r"\s+", "", s.strip().upper())
-
-def ghi_log(db: DBConnection, hanh_dong: str, chi_tiet: str, ip_addr: str = ""):
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    db.execute(
-        "INSERT INTO v2_audit_log (thoi_gian, hanh_dong, chi_tiet, ip_addr) VALUES (?, ?, ?, ?)",
-        (now, hanh_dong, chi_tiet, ip_addr)
-    )
-
-def kiem_tra_admin(x_admin_pass: Optional[str]):
-    if not x_admin_pass or not secrets.compare_digest(x_admin_pass, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Sai mật khẩu Ban Tổ Chức!")
-
-# --- MODELS ---
-class TaoNoiDungReq(BaseModel):
-    ten_noi_dung: str
-    so_luong_toi_da: Optional[int] = None
-    che_do_so_do: str = "direct"  # 'direct' hoặc 'group_8'
-    danh_sach_vdv: List[str]      # Mỗi dòng dạng: Họ và tên | MSSV
-
-class BocThamReq(BaseModel):
-    noi_dung_id: int
-    ho_ten: str
-    mssv: str
-
-class CapNhatTranReq(BaseModel):
-    noi_dung_id: int
-    round_idx: int
-    match_idx: int
-    tieu_de: str
-    ty_so: str = ""
-    nguoi_thang: str = ""
-    trang_thai: str = "cho_dau"
-
-# --- HEALTH CHECK (PING 24/7) ---
-@app.get("/health")
-def health_check():
-    return {"status": "ok", "database": "postgresql" if USE_POSTGRES else "sqlite"}
-
-# --- GIAO DIỆN ---
-@app.get("/")
-def trang_chu():
-    return FileResponse("index.html")
-
-@app.get("/admin")
-def trang_quan_tri():
-    return FileResponse("admin.html")
-
-# --- API CÔNG KHAI ---
-@app.get("/api/noi-dung")
-def lay_danh_sach_noi_dung():
-    db = DBConnection()
-    rows = db.fetchall("SELECT id, ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo FROM v2_noi_dung ORDER BY id ASC")
-    db.close()
-    return rows
-
-@app.get("/api/so-do/{noi_dung_id}")
-def lay_so_do(noi_dung_id: int):
-    db = DBConnection()
-    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
-    if not nd:
-        db.close()
-        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung thi đấu")
-
-    vdvs = db.fetchall(
-        "SELECT ten, mssv, vi_tri_chot FROM v2_vdv WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
-        (noi_dung_id,)
-    )
-    tong_vdv = db.fetchone("SELECT COUNT(*) as cnt FROM v2_vdv WHERE noi_dung_id = ?", (noi_dung_id,))["cnt"]
-    matches = db.fetchall(
-        "SELECT round_idx, match_idx, tieu_de, ty_so, nguoi_thang, trang_thai FROM v2_tran_dau WHERE noi_dung_id = ?",
-        (noi_dung_id,)
-    )
-    db.close()
-
-    vi_tri_map = {}
-    for v in vdvs:
-        if nd["da_cong_bo"] == 1:
-            vi_tri_map[str(v["vi_tri_chot"])] = v["ten"]
-        else:
-            vi_tri_map[str(v["vi_tri_chot"])] = "🔒 ĐÃ NIÊM PHONG"
-
-    ket_qua_map = {f"{m['round_idx']}_{m['match_idx']}": m for m in matches}
-    return {
-        "noi_dung": nd,
-        "tong_vdv": tong_vdv,
-        "da_boc": len(vdvs),
-        "so_do": vi_tri_map,
-        "ket_qua": ket_qua_map
-    }
-
-# --- API BỐC THĂM TỰ ĐỘNG BẰNG HỌ TÊN + MSSV ---
-@app.post("/api/vdv/boc-tham-tu-dong")
-@limiter.limit("6/minute")
-def boc_tham_tu_dong(request: Request, data: BocThamReq):
-    ip_addr = get_remote_address(request)
-    mssv_in = chuan_hoa_mssv(data.mssv)
-    ten_in = chuan_hoa_ten(data.ho_ten)
-
-    if not mssv_in or not ten_in:
-        raise HTTPException(status_code=400, detail="Vui lòng nhập đầy đủ Họ và tên và MSSV!")
-
-    db = DBConnection()
-    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (data.noi_dung_id,))
-    if not nd:
-        db.close()
-        raise HTTPException(status_code=404, detail="Nội dung thi đấu không tồn tại!")
-
-    vdv = db.fetchone(
-        "SELECT * FROM v2_vdv WHERE noi_dung_id = ? AND mssv = ?",
-        (data.noi_dung_id, mssv_in)
-    )
-    if not vdv or chuan_hoa_ten(vdv["ten"]) != ten_in:
-        ghi_log(db, "CẢNH BÁO ĐĂNG NHẬP SAI", f"Thử sai MSSV={mssv_in}, Tên={data.ho_ten} ở [{nd['ten_noi_dung']}]", ip_addr)
-        db.commit()
-        db.close()
-        raise HTTPException(status_code=401, detail="Họ và tên hoặc MSSV không khớp với danh sách đăng ký!")
-
-    if vdv["vi_tri_chot"] is not None:
-        db.close()
-        if nd["da_cong_bo"] == 1:
-            return {
-                "thong_bao": f"Bạn đã hoàn tất bốc thăm trước đó! Vị trí của bạn là số {vdv['vi_tri_chot']}.",
-                "da_boc_truoc_do": True,
-                "vi_tri": vdv["vi_tri_chot"]
-            }
-        return {
-            "thong_bao": "Bạn đã hoàn tất bốc thăm trước đó! Kết quả đang được niêm phong, chờ BTC công bố.",
-            "da_boc_truoc_do": True
-        }
-
-    # Thử tối đa 5 lần để tránh xung đột khi nhiều người bấm cùng 1 tích tắc
-    for _ in range(5):
-        da_chot_rows = db.fetchall(
-            "SELECT vi_tri_chot FROM v2_vdv WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
-            (nd["id"],)
-        )
-        da_chot = {r["vi_tri_chot"] for r in da_chot_rows}
-        con_trong = [i for i in range(1, nd["so_luong_toi_da"] + 1) if i not in da_chot]
-
-        if not con_trong:
-            db.close()
-            raise HTTPException(status_code=400, detail="Nội dung này đã kín toàn bộ vị trí!")
-
-        vi_tri_ngau_nhien = con_trong[secrets.randbelow(len(con_trong))]
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        try:
-            db.execute(
-                "UPDATE v2_vdv SET vi_tri_chot = ?, thoi_gian_chot = ? WHERE id = ? AND vi_tri_chot IS NULL",
-                (vi_tri_ngau_nhien, now_str, vdv["id"])
-            )
-            ghi_log(db, "BỐC THĂM TỰ ĐỘNG", f"[{nd['ten_noi_dung']}] {vdv['ten']} ({vdv['mssv']}) -> Vị trí #{vi_tri_ngau_nhien}", ip_addr)
-            db.commit()
-            db.close()
-            msg = (
-                f"Bốc thăm thành công! Vị trí của [{vdv['ten']}] là số {vi_tri_ngau_nhien}."
-                if nd["da_cong_bo"] == 1
-                else f"Bốc thăm thành công cho [{vdv['ten']}]! Vị trí đã được khóa và niêm phong an toàn."
-            )
-            return {"thong_bao": msg, "da_boc_truoc_do": False}
-        except Exception:
-            db.rollback()
-            continue
-
-    db.close()
-    raise HTTPException(status_code=500, detail="Hệ thống đang bận, vui lòng bấm lại sau 2 giây!")
-
-# --- API QUẢN TRỊ ADMIN ---
-@app.get("/api/admin/tong-quan")
-@limiter.limit("60/minute")
-def admin_tong_quan(request: Request, x_admin_pass: Optional[str] = Header(None)):
-    kiem_tra_admin(x_admin_pass)
-    db = DBConnection()
-    nds = db.fetchall("SELECT * FROM v2_noi_dung ORDER BY id ASC")
-    vdvs = db.fetchall("""
-        SELECT v.*, n.ten_noi_dung 
-        FROM v2_vdv v 
-        JOIN v2_noi_dung n ON v.noi_dung_id = n.id 
-        ORDER BY n.id ASC, v.id ASC
-    """)
-    matches = db.fetchall("SELECT * FROM v2_tran_dau")
-    logs = db.fetchall("SELECT * FROM v2_audit_log ORDER BY id DESC LIMIT 60")
-    db.close()
-    return {
-        "noi_dung": nds,
-        "van_dong_vien": vdvs,
-        "ket_qua_tran": matches,
-        "logs": logs
-    }
-
-@app.post("/api/admin/tao-noi-dung")
-def admin_tao_noi_dung(request: Request, data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header(None)):
-    kiem_tra_admin(x_admin_pass)
-    ten_nd = data.ten_noi_dung.strip()
-    if not ten_nd:
-        raise HTTPException(status_code=400, detail="Tên nội dung không được để trống!")
-
-    che_do = data.che_do_so_do if data.che_do_so_do in ("direct", "group_8") else "direct"
-    ds_hop_le = []
-    mssv_seen = set()
-
-    for idx, line in enumerate(data.danh_sach_vdv, start=1):
-        raw = line.strip()
-        if not raw:
-            continue
-        if "|" not in raw:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Dòng {idx} ('{raw}') sai định dạng! Vui lòng nhập theo mẫu: Họ và tên | MSSV"
-            )
-        parts = raw.split("|", 1)
-        ten_vdv = re.sub(r"\s+", " ", parts[0].strip())
-        mssv_vdv = chuan_hoa_mssv(parts[1])
-        if not ten_vdv or not mssv_vdv:
-            raise HTTPException(status_code=400, detail=f"Dòng {idx} bị thiếu Họ tên hoặc MSSV!")
-        if mssv_vdv in mssv_seen:
-            raise HTTPException(status_code=400, detail=f"MSSV '{mssv_vdv}' bị trùng lặp trong danh sách!")
-        mssv_seen.add(mssv_vdv)
-        ds_hop_le.append((ten_vdv, mssv_vdv))
-
-    if len(ds_hop_le) < 2:
-        raise HTTPException(status_code=400, detail="Cần ít nhất 2 VĐV/Đội để tạo nội dung thi đấu!")
-
-    so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_hop_le)
-    if so_luong < 2 or so_luong > MAX_DOI_HE_THONG:
-        raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI_HE_THONG}!")
-    if len(ds_hop_le) > so_luong:
-        raise HTTPException(status_code=400, detail=f"Danh sách có {len(ds_hop_le)} đội, vượt quá giới hạn {so_luong} vị trí!")
-
-    db = DBConnection()
-    so_nd = db.fetchone("SELECT COUNT(*) as cnt FROM v2_noi_dung")["cnt"]
-    if so_nd >= MAX_NOI_DUNG:
-        db.close()
-        raise HTTPException(status_code=400, detail=f"Hệ thống chỉ cho phép tối đa {MAX_NOI_DUNG} nội dung cùng lúc!")
-
-    try:
-        if USE_POSTGRES:
-            nd_id = db.fetchone(
-                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo) VALUES (?, ?, ?, 0) RETURNING id",
-                (ten_nd, so_luong, che_do)
-            )["id"]
-        else:
-            cur = db.execute(
-                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo) VALUES (?, ?, ?, 0)",
-                (ten_nd, so_luong, che_do)
-            )
-            nd_id = cur.lastrowid
-
-        for ten_vdv, mssv_vdv in ds_hop_le:
-            db.execute(
-                "INSERT INTO v2_vdv (noi_dung_id, ten, mssv) VALUES (?, ?, ?)",
-                (nd_id, ten_vdv, mssv_vdv)
-            )
-        ghi_log(db, "TẠO NỘI DUNG", f"Tạo [{ten_nd}] ({len(ds_hop_le)}/{so_luong} đội, chế độ: {che_do})", get_remote_address(request))
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        db.close()
-        raise HTTPException(status_code=400, detail=f"Không thể tạo nội dung (có thể bị trùng tên): {str(e)}")
-
-    db.close()
-    return {"thong_bao": f"Đã tạo thành công [{ten_nd}] với {len(ds_hop_le)} đội đăng ký!"}
-
-@app.post("/api/admin/cap-nhat-tran")
-def admin_cap_nhat_tran(request: Request, data: CapNhatTranReq, x_admin_pass: Optional[str] = Header(None)):
-    kiem_tra_admin(x_admin_pass)
-    db = DBConnection()
-    db.execute("""
-        INSERT INTO v2_tran_dau (noi_dung_id, round_idx, match_idx, tieu_de, ty_so, nguoi_thang, trang_thai)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(noi_dung_id, round_idx, match_idx) DO UPDATE SET
-            tieu_de = excluded.tieu_de,
-            ty_so = excluded.ty_so,
-            nguoi_thang = excluded.nguoi_thang,
-            trang_thai = excluded.trang_thai
-    """, (data.noi_dung_id, data.round_idx, data.match_idx, data.tieu_de, data.ty_so, data.nguoi_thang, data.trang_thai))
-    ghi_log(db, "CẬP NHẬT TRẬN", f"{data.tieu_de} | Tỷ số: {data.ty_so or '-'} | Thắng: {data.nguoi_thang or '-'}", get_remote_address(request))
-    db.commit()
-    db.close()
-    return {"thong_bao": f"Đã lưu kết quả {data.tieu_de}!"}
-
-@app.post("/api/admin/cong-bo/{noi_dung_id}")
-def admin_cong_bo(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
-    kiem_tra_admin(x_admin_pass)
-    db = DBConnection()
-    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
-    if not nd:
-        db.close()
-        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
-
-    trang_thai_moi = 0 if nd["da_cong_bo"] == 1 else 1
-    db.execute("UPDATE v2_noi_dung SET da_cong_bo = ? WHERE id = ?", (trang_thai_moi, noi_dung_id))
-    hanh_dong = "MỞ NIÊM PHONG CÔNG BỐ" if trang_thai_moi == 1 else "KHÓA LẠI NIÊM PHONG"
-    ghi_log(db, hanh_dong, f"Nội dung [{nd['ten_noi_dung']}]", get_remote_address(request))
-    db.commit()
-    db.close()
-    return {"thong_bao": f"Đã {hanh_dong.lower()} cho [{nd['ten_noi_dung']}]!"}
-
-@app.delete("/api/admin/xoa-noi-dung/{noi_dung_id}")
-def admin_xoa_noi_dung(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
-    kiem_tra_admin(x_admin_pass)
-    db = DBConnection()
-    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
-    if not nd:
-        db.close()
-        raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
-
-    db.execute("DELETE FROM v2_tran_dau WHERE noi_dung_id = ?", (noi_dung_id,))
-    db.execute("DELETE FROM v2_vdv WHERE noi_dung_id = ?", (noi_dung_id,))
-    db.execute("DELETE FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
-    ghi_log(db, "XÓA NỘI DUNG", f"Đã xóa [{nd['ten_noi_dung']}]", get_remote_address(request))
-    db.commit()
-    db.close()
-    return {"thong_bao": f"Đã xóa nội dung [{nd['ten_noi_dung']}]!"}
+    return re.sub
