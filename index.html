@@ -5,57 +5,150 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Giải Đấu Cầu Lông Trực Tuyến</title>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 15px; }
-        .container { max-width: 1300px; margin: 0 auto; }
-        .header { text-align: center; padding: 16px 10px; }
-        .header h1 { color: #38bdf8; margin: 0 0 6px 0; font-size: 24px; text-transform: uppercase; }
-        .box { background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; margin-bottom: 20px; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: radial-gradient(circle at top, #172554 0%, #0f172a 55%);
+            color: #f8fafc; margin: 0; padding: 16px; min-height: 100vh;
+        }
+        .container { max-width: 1320px; margin: 0 auto; animation: fadeIn 0.45s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes liveGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.45), 0 4px 12px rgba(0,0,0,0.3); }
+            50% { box-shadow: 0 0 14px 2px rgba(239,68,68,0.5), 0 4px 12px rgba(0,0,0,0.3); }
+        }
+        @keyframes blinkDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+        @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        .header { text-align: center; padding: 18px 10px 22px; }
+        .header h1 {
+            background: linear-gradient(90deg, #38bdf8, #818cf8, #38bdf8);
+            background-size: 200% auto; animation: shimmer 5s linear infinite;
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin: 0 0 8px 0; font-size: 27px; text-transform: uppercase; letter-spacing: 0.6px;
+        }
+
+        .box {
+            background: rgba(30, 41, 59, 0.88); backdrop-filter: blur(10px);
+            padding: 20px; border-radius: 16px; border: 1px solid rgba(148,163,184,0.18);
+            margin-bottom: 20px; box-shadow: 0 10px 28px rgba(0,0,0,0.3);
+        }
+
         .login-grid { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; align-items: center; }
-        input, select { padding: 11px 14px; border-radius: 8px; border: 2px solid #475569; background: #0f172a; color: white; font-size: 14px; }
-        button { padding: 11px 20px; border-radius: 8px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; }
-        .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: white; }
-        .btn-primary:hover { filter: brightness(1.1); }
-        .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        input, select {
+            padding: 12px 15px; border-radius: 10px; border: 1.5px solid #475569;
+            background: #0f172a; color: white; font-size: 14px; transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        input:focus, select:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,0.2); }
+
+        button {
+            padding: 11px 20px; border-radius: 10px; border: none; font-weight: 700;
+            font-size: 14px; cursor: pointer; transition: transform 0.12s ease, filter 0.2s, box-shadow 0.2s;
+        }
+        button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        button:active { transform: scale(0.96); }
+        button:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #0284c7, #2563eb); color: white;
+            box-shadow: 0 4px 14px rgba(37,99,235,0.4); display: inline-flex; align-items: center; gap: 8px;
+        }
+        .spinner {
+            width: 15px; height: 15px; border: 2px solid rgba(255,255,255,0.35);
+            border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
+        }
+
+        .draw-result-box {
+            display: none; margin-top: 15px; padding: 14px 18px; border-radius: 10px;
+            text-align: center; font-weight: 600; font-size: 14.5px; animation: fadeIn 0.35s ease-out;
+        }
+        .draw-result-box.ok { background: rgba(16,185,129,0.16); border: 1px solid #10b981; color: #6ee7b7; }
+        .draw-result-box.err { background: rgba(239,68,68,0.16); border: 1px solid #ef4444; color: #fca5a5; }
+
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
         .tab-btn { background: #334155; color: #cbd5e1; padding: 10px 16px; }
-        .tab-btn.active { background: #38bdf8; color: #0f172a; }
-        .status-banner { padding: 12px; border-radius: 8px; margin-bottom: 14px; font-weight: bold; text-align: center; font-size: 14px; }
-        .banner-locked { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid #f59e0b; }
-        .banner-open { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid #10b981; }
-        .champ-banner { background: linear-gradient(90deg, #f59e0b, #eab308); color: #0f172a; padding: 14px; border-radius: 10px; text-align: center; font-weight: 800; font-size: 18px; margin-bottom: 16px; }
-        /* SƠ ĐỒ NHÁNH ĐẤU TOÀN GIẢI */
-        .bracket-wrapper { display: flex; gap: 24px; overflow-x: auto; padding: 10px 4px; align-items: stretch; }
-        .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 245px; flex-shrink: 0; }
-        .round-title { text-align: center; font-size: 13px; text-transform: uppercase; color: #38bdf8; font-weight: bold; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid #334155; }
-        .match-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin: 8px 0; overflow: hidden; }
-        .match-card.live { border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.3); }
-        .match-header { background: #162235; padding: 5px 10px; font-size: 11px; font-weight: bold; color: #94a3b8; display: flex; justify-content: space-between; align-items: center; }
-        .badge-live { background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-        .badge-done { background: #10b981; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-        .team-row { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-top: 1px solid #1e293b; }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #38bdf8, #0284c7); color: #0f172a;
+            box-shadow: 0 4px 12px rgba(56,189,248,0.35);
+        }
+
+        .status-banner { padding: 12px; border-radius: 10px; margin-bottom: 16px; font-weight: bold; text-align: center; font-size: 14px; }
+        .banner-locked { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245,158,11,0.5); }
+        .banner-open { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.5); }
+
+        .champ-banner {
+            background: linear-gradient(90deg, #f59e0b, #fef08a, #f59e0b);
+            background-size: 200% 100%; animation: shimmer 3s linear infinite;
+            color: #0f172a; padding: 15px; border-radius: 12px; text-align: center;
+            font-weight: 800; font-size: 18px; margin-bottom: 16px;
+            box-shadow: 0 6px 20px rgba(245,158,11,0.35);
+        }
+
+        .bracket-wrapper { display: flex; gap: 24px; overflow-x: auto; padding: 10px 4px 14px; align-items: stretch; }
+        .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 265px; flex-shrink: 0; }
+        .round-title {
+            text-align: center; font-size: 13px; text-transform: uppercase; color: #38bdf8;
+            font-weight: 700; margin-bottom: 10px; padding-bottom: 7px; border-bottom: 1px solid #334155; letter-spacing: 0.5px;
+        }
+
+        .match-card {
+            background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+            margin: 8px 0; overflow: hidden; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+        }
+        .match-card:hover { transform: translateY(-2px); border-color: #64748b; box-shadow: 0 6px 16px rgba(0,0,0,0.35); }
+        .match-card.live { border-color: #ef4444; animation: liveGlow 2s infinite; }
+
+        .match-header {
+            background: #162235; padding: 6px 10px; font-size: 11px; font-weight: bold;
+            color: #94a3b8; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+        }
+        .badge-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .badge-court { background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 2px 7px; border-radius: 5px; font-size: 10.5px; }
+        .badge-live {
+            background: #ef4444; color: white; padding: 2px 7px; border-radius: 5px;
+            font-size: 10.5px; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .live-dot { width: 6px; height: 6px; background: white; border-radius: 50%; animation: blinkDot 1s infinite; }
+        .badge-done { background: #10b981; color: white; padding: 2px 7px; border-radius: 5px; font-size: 10.5px; }
+
+        .team-row { padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; border-top: 1px solid #1e293b; }
         .team-winner { background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: bold; }
         .team-bye { color: #64748b; font-style: italic; }
         .team-sealed { color: #fbbf24; font-weight: 600; }
-        .match-score { padding: 4px 10px; background: rgba(56, 189, 248, 0.1); color: #38bdf8; font-size: 12px; text-align: center; font-weight: bold; border-top: 1px dashed #334155; }
+        .match-score {
+            padding: 5px 10px; background: rgba(56, 189, 248, 0.12); color: #38bdf8;
+            font-size: 12.5px; text-align: center; font-weight: bold; border-top: 1px dashed #334155;
+        }
+
+        .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+        .toast {
+            min-width: 260px; max-width: 370px; padding: 13px 16px; border-radius: 10px; color: white;
+            font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            display: flex; align-items: center; gap: 10px; animation: slideIn 0.3s ease-out;
+        }
+        .toast.success { background: linear-gradient(135deg, #10b981, #059669); }
+        .toast.error { background: linear-gradient(135deg, #ef4444, #dc2626); }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
     </style>
 </head>
 <body>
 <div class="container">
     <div class="header">
         <h1>🏸 Giải Đấu Cầu Lông Trực Tuyến</h1>
-        <p style="color: #94a3b8; margin: 0;">Đăng nhập bằng Họ tên & MSSV để hệ thống bốc thăm tự động — Theo dõi trực tiếp đến Chung kết</p>
+        <p style="color: #94a3b8; margin: 0; font-size: 14px;">Đăng nhập bằng Họ tên & MSSV để bốc thăm tự động — Theo dõi sân đấu & tỷ số trực tiếp</p>
     </div>
 
-    <!-- KHU VỰC ĐĂNG NHẬP & BỐC THĂM TỰ ĐỘNG -->
     <div class="box">
         <div class="login-grid">
             <select id="selectNoiDungBoc" style="min-width: 200px;"></select>
-            <input type="text" id="hoTenInput" placeholder="Nhập Họ và Tên đúng đăng ký" style="min-width: 220px;">
-            <input type="text" id="mssvInput" placeholder="Nhập MSSV" style="width: 150px; text-transform: uppercase;">
-            <button class="btn-primary" onclick="bocThamTuDong()">🎲 Bốc Thăm Tự Động</button>
+            <input type="text" id="hoTenInput" placeholder="Nhập Họ và Tên đúng đăng ký" style="min-width: 230px;">
+            <input type="text" id="mssvInput" placeholder="Nhập MSSV" style="width: 155px; text-transform: uppercase;">
+            <button id="btnBocTham" class="btn-primary" onclick="bocThamTuDong()">🎲 Bốc Thăm Tự Động</button>
         </div>
+        <div id="drawResultBox" class="draw-result-box"></div>
     </div>
 
-    <!-- KHU VỰC SƠ ĐỒ THI ĐẤU TRỰC TIẾP -->
     <div class="box">
         <div class="tabs" id="tabsContainer"></div>
         <div id="champBanner"></div>
@@ -64,12 +157,28 @@
     </div>
 </div>
 
+<div class="toast-container" id="toastContainer"></div>
+
 <script>
     const API_URL = "";
     let noiDungHienTai = null;
 
     function esc(str) {
         return String(str || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function showToast(msg, type = "success") {
+        const box = document.getElementById("toastContainer");
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.innerHTML = `<span>${type === "success" ? "🎉" : "⚠️"}</span><span>${esc(msg)}</span>`;
+        box.appendChild(el);
+        setTimeout(() => {
+            el.style.transition = "opacity 0.3s, transform 0.3s";
+            el.style.opacity = "0";
+            el.style.transform = "translateX(30px)";
+            setTimeout(() => el.remove(), 300);
+        }, 3500);
     }
 
     async function taiDanhSachNoiDung() {
@@ -168,7 +277,7 @@
                     t2 = prev2.winner || `Thắng Trận ${prev2.matchNo}`;
                 }
 
-                const saved = kqMap[`${r}_${m}`] || { ty_so: "", nguoi_thang: "", trang_thai: "cho_dau" };
+                const saved = kqMap[`${r}_${m}`] || { ty_so: "", nguoi_thang: "", trang_thai: "cho_dau", san_dau: "" };
                 let winner = saved.nguoi_thang || "";
                 if (!winner && r === 1 && nd.da_cong_bo === 1) {
                     if (t2 === "BYE" && !t1.startsWith("Chờ bốc") && t1 !== "BYE") winner = t1;
@@ -188,13 +297,13 @@
                     t1, t2,
                     tySo: saved.ty_so || "",
                     trangThai: saved.trang_thai || "cho_dau",
+                    sanDau: saved.san_dau || "",
                     winner
                 });
             }
             rounds.push(matches);
         }
 
-        // Hiển thị Nhà Vô Địch nếu trận Chung kết đã xong
         const finalMatch = rounds[totalRounds - 1][0];
         document.getElementById("champBanner").innerHTML = (finalMatch && finalMatch.winner)
             ? `<div class="champ-banner">🏆 NHÀ VÔ ĐỊCH [${esc(nd.ten_noi_dung)}]: ${esc(finalMatch.winner)}</div>`
@@ -205,8 +314,9 @@
             html += `<div class="round-col"><div class="round-title">${tenVongDau(r + 1, totalRounds)}</div>`;
             rounds[r].forEach(m => {
                 let badge = `<span>Chờ đấu</span>`;
-                if (m.trangThai === "dang_dau") badge = `<span class="badge-live">● ĐANG ĐẤU</span>`;
+                if (m.trangThai === "dang_dau") badge = `<span class="badge-live"><span class="live-dot"></span>ĐANG ĐẤU</span>`;
                 if (m.trangThai === "ket_thuc") badge = `<span class="badge-done">✓ ĐÃ XONG</span>`;
+                const courtBadge = m.sanDau ? `<span class="badge-court">📍 ${esc(m.sanDau)}</span>` : "";
 
                 const renderTeam = (name) => {
                     const isWin = m.winner && m.winner === name;
@@ -217,7 +327,10 @@
                 const scoreHtml = m.tySo ? `<div class="match-score">Tỷ số: ${esc(m.tySo)}</div>` : "";
                 html += `
                     <div class="match-card ${m.trangThai === 'dang_dau' ? 'live' : ''}">
-                        <div class="match-header"><span>${esc(m.label)}</span>${badge}</div>
+                        <div class="match-header">
+                            <span>${esc(m.label)}</span>
+                            <div class="badge-group">${courtBadge}${badge}</div>
+                        </div>
                         ${renderTeam(m.t1)}
                         ${renderTeam(m.t2)}
                         ${scoreHtml}
@@ -233,20 +346,40 @@
         const noi_dung_id = parseInt(document.getElementById("selectNoiDungBoc").value);
         const ho_ten = document.getElementById("hoTenInput").value.trim();
         const mssv = document.getElementById("mssvInput").value.trim();
-        if (!noi_dung_id) return alert("Chưa có nội dung thi đấu!");
-        if (!ho_ten || !mssv) return alert("Vui lòng nhập đầy đủ Họ và tên và MSSV!");
+        const resBox = document.getElementById("drawResultBox");
+        const btn = document.getElementById("btnBocTham");
 
-        const res = await fetch(`${API_URL}/api/vdv/boc-tham-tu-dong`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ noi_dung_id, ho_ten, mssv })
-        });
-        const data = await res.json();
-        if (!res.ok) return alert(data.detail || "Không thể bốc thăm!");
+        if (!noi_dung_id) return showToast("Chưa có nội dung thi đấu!", "error");
+        if (!ho_ten || !mssv) return showToast("Vui lòng nhập đầy đủ Họ và tên và MSSV!", "error");
 
-        alert(data.thong_bao);
-        noiDungHienTai = noi_dung_id;
-        taiDanhSachNoiDung();
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner"></span> Đang bốc thăm...`;
+        resBox.style.display = "none";
+
+        try {
+            const res = await fetch(`${API_URL}/api/vdv/boc-tham-tu-dong`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ noi_dung_id, ho_ten, mssv })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                resBox.className = "draw-result-box err";
+                resBox.innerText = "⚠️ " + (data.detail || "Không thể bốc thăm!");
+                resBox.style.display = "block";
+                showToast(data.detail || "Không thể bốc thăm!", "error");
+                return;
+            }
+            resBox.className = "draw-result-box ok";
+            resBox.innerText = "🎉 " + data.thong_bao;
+            resBox.style.display = "block";
+            showToast(data.thong_bao, "success");
+            noiDungHienTai = noi_dung_id;
+            taiDanhSachNoiDung();
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = `🎲 Bốc Thăm Tự Động`;
+        }
     }
 
     taiDanhSachNoiDung();
