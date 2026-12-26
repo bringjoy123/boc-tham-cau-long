@@ -1,7 +1,8 @@
 import os
+import re
 import sqlite3
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional
 from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import FileResponse
@@ -11,8 +12,15 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+USE_POSTGRES = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://")
+
+if USE_POSTGRES:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+
 limiter = Limiter(key_func=get_remote_address)
-app = FastAPI(title="Hệ Thống Bốc Thăm & Điều Hành Giải Cầu Lông")
+app = FastAPI(title="Hệ Thống Điều Hành Giải Cầu Lông")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -24,107 +32,150 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Lớp bảo mật Header chống clickjacking & đánh cắp dữ liệu
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "BTC_CAULONG_2026")
-DB_PATH = "giaidau.db"
+DB_PATH = "giaidau_v2.db"
 MAX_NOI_DUNG = 5
 MAX_DOI_HE_THONG = 128
 
-def get_db():
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
+# --- BỘ KẾT NỐI ĐA CƠ SỞ DỮ LIỆU (POSTGRESQL / SQLITE) ---
+class DBConnection:
+    def __init__(self):
+        if USE_POSTGRES:
+            self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+        else:
+            self.conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+            self.conn.row_factory = sqlite3.Row
+
+    def _fmt(self, query: str) -> str:
+        return query.replace("?", "%s") if USE_POSTGRES else query
+
+    def execute(self, query: str, params=()):
+        cur = self.conn.cursor()
+        cur.execute(self._fmt(query), params)
+        return cur
+
+    def fetchone(self, query: str, params=()):
+        cur = self.execute(query, params)
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def fetchall(self, query: str, params=()):
+        cur = self.execute(query, params)
+        return [dict(r) for r in cur.fetchall()]
+
+    def commit(self):
+        self.conn.commit()
+
+    def rollback(self):
+        self.conn.rollback()
+
+    def close(self):
+        self.conn.close()
 
 def init_db():
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS noi_dung (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+    db = DBConnection()
+    pk = "SERIAL PRIMARY KEY" if USE_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS v2_noi_dung (
+            id {pk},
             ten_noi_dung TEXT NOT NULL UNIQUE,
             so_luong_toi_da INTEGER NOT NULL DEFAULT 16,
-            so_bang INTEGER NOT NULL DEFAULT 1,
+            che_do_so_do TEXT NOT NULL DEFAULT 'direct',
             da_cong_bo INTEGER NOT NULL DEFAULT 0
         )
     """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS van_dong_vien (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            noi_dung_id INTEGER NOT NULL,
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS v2_vdv (
+            id {pk},
+            noi_dung_id INTEGER NOT NULL REFERENCES v2_noi_dung(id) ON DELETE CASCADE,
             ten TEXT NOT NULL,
-            ma_key TEXT NOT NULL UNIQUE,
+            mssv TEXT NOT NULL,
             vi_tri_chot INTEGER,
             thoi_gian_chot TEXT,
-            goi_y_hien_tai TEXT,
-            han_chot_goi_y TEXT,
-            FOREIGN KEY (noi_dung_id) REFERENCES noi_dung(id) ON DELETE CASCADE
+            UNIQUE(noi_dung_id, mssv),
+            UNIQUE(noi_dung_id, vi_tri_chot)
         )
     """)
-    # Bảng mới: Lưu kết quả từng trận đấu (Trận 1, Trận 2...)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS ket_qua_tran (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            noi_dung_id INTEGER NOT NULL,
-            match_key TEXT NOT NULL,
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS v2_tran_dau (
+            id {pk},
+            noi_dung_id INTEGER NOT NULL REFERENCES v2_noi_dung(id) ON DELETE CASCADE,
+            round_idx INTEGER NOT NULL,
+            match_idx INTEGER NOT NULL,
             tieu_de TEXT NOT NULL,
             ty_so TEXT DEFAULT '',
             nguoi_thang TEXT DEFAULT '',
             trang_thai TEXT DEFAULT 'cho_dau',
-            UNIQUE(noi_dung_id, match_key),
-            FOREIGN KEY (noi_dung_id) REFERENCES noi_dung(id) ON DELETE CASCADE
+            UNIQUE(noi_dung_id, round_idx, match_idx)
         )
     """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS audit_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS v2_audit_log (
+            id {pk},
             thoi_gian TEXT NOT NULL,
             hanh_dong TEXT NOT NULL,
-            chi_tiet TEXT NOT NULL
+            chi_tiet TEXT NOT NULL,
+            ip_addr TEXT DEFAULT ''
         )
     """)
-    # Nâng cấp DB cũ nếu chưa có cột so_bang
-    try:
-        c.execute("ALTER TABLE noi_dung ADD COLUMN so_bang INTEGER NOT NULL DEFAULT 1")
-    except sqlite3.OperationalError:
-        pass
-    conn.commit()
-    conn.close()
+    db.commit()
+    db.close()
 
 init_db()
 
-def ghi_log(conn, hanh_dong: str, chi_tiet: str):
+def chuan_hoa_ten(s: str) -> str:
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+def chuan_hoa_mssv(s: str) -> str:
+    return re.sub(r"\s+", "", s.strip().upper())
+
+def ghi_log(db: DBConnection, hanh_dong: str, chi_tiet: str, ip_addr: str = ""):
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "INSERT INTO audit_log (thoi_gian, hanh_dong, chi_tiet) VALUES (?, ?, ?)",
-        (now, hanh_dong, chi_tiet)
+    db.execute(
+        "INSERT INTO v2_audit_log (thoi_gian, hanh_dong, chi_tiet, ip_addr) VALUES (?, ?, ?, ?)",
+        (now, hanh_dong, chi_tiet, ip_addr)
     )
 
 def kiem_tra_admin(x_admin_pass: Optional[str]):
-    if x_admin_pass != ADMIN_PASSWORD:
+    if not x_admin_pass or not secrets.compare_digest(x_admin_pass, ADMIN_PASSWORD):
         raise HTTPException(status_code=401, detail="Sai mật khẩu Ban Tổ Chức!")
 
 # --- MODELS ---
 class TaoNoiDungReq(BaseModel):
     ten_noi_dung: str
     so_luong_toi_da: Optional[int] = None
-    so_bang: int = 1
-    danh_sach_vdv: List[str]
+    che_do_so_do: str = "direct"  # 'direct' hoặc 'group_8'
+    danh_sach_vdv: List[str]      # Mỗi dòng dạng: Họ và tên | MSSV
 
-class KeyReq(BaseModel):
-    ma_key: str
-
-class ChotViTriReq(BaseModel):
-    ma_key: str
-    vi_tri_chon: int
+class BocThamReq(BaseModel):
+    noi_dung_id: int
+    ho_ten: str
+    mssv: str
 
 class CapNhatTranReq(BaseModel):
     noi_dung_id: int
-    match_key: str
+    round_idx: int
+    match_idx: int
     tieu_de: str
     ty_so: str = ""
     nguoi_thang: str = ""
-    trang_thai: str = "cho_dau"  # cho_dau | dang_dau | ket_thuc
+    trang_thai: str = "cho_dau"
 
-# --- ROUTES GIAO DIỆN ---
+# --- HEALTH CHECK (PING 24/7) ---
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "database": "postgresql" if USE_POSTGRES else "sqlite"}
+
+# --- GIAO DIỆN ---
 @app.get("/")
 def trang_chu():
     return FileResponse("index.html")
@@ -133,302 +184,269 @@ def trang_chu():
 def trang_quan_tri():
     return FileResponse("admin.html")
 
-# --- API CÔNG KHAI CHO VĐV & KHÁN GIẢ ---
+# --- API CÔNG KHAI ---
 @app.get("/api/noi-dung")
 def lay_danh_sach_noi_dung():
-    conn = get_db()
-    rows = conn.execute("SELECT id, ten_noi_dung, so_luong_toi_da, so_bang, da_cong_bo FROM noi_dung ORDER BY id ASC").fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    db = DBConnection()
+    rows = db.fetchall("SELECT id, ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo FROM v2_noi_dung ORDER BY id ASC")
+    db.close()
+    return rows
 
 @app.get("/api/so-do/{noi_dung_id}")
 def lay_so_do(noi_dung_id: int):
-    conn = get_db()
-    nd = conn.execute("SELECT * FROM noi_dung WHERE id = ?", (noi_dung_id,)).fetchone()
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
     if not nd:
-        conn.close()
+        db.close()
         raise HTTPException(status_code=404, detail="Không tìm thấy nội dung thi đấu")
 
-    vdvs = conn.execute(
-        "SELECT ten, vi_tri_chot FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
+    vdvs = db.fetchall(
+        "SELECT ten, mssv, vi_tri_chot FROM v2_vdv WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
         (noi_dung_id,)
-    ).fetchall()
-    tong_vdv = conn.execute(
-        "SELECT COUNT(*) as cnt FROM van_dong_vien WHERE noi_dung_id = ?",
+    )
+    tong_vdv = db.fetchone("SELECT COUNT(*) as cnt FROM v2_vdv WHERE noi_dung_id = ?", (noi_dung_id,))["cnt"]
+    matches = db.fetchall(
+        "SELECT round_idx, match_idx, tieu_de, ty_so, nguoi_thang, trang_thai FROM v2_tran_dau WHERE noi_dung_id = ?",
         (noi_dung_id,)
-    ).fetchone()["cnt"]
-    matches = conn.execute(
-        "SELECT match_key, tieu_de, ty_so, nguoi_thang, trang_thai FROM ket_qua_tran WHERE noi_dung_id = ?",
-        (noi_dung_id,)
-    ).fetchall()
-    conn.close()
+    )
+    db.close()
 
     vi_tri_map = {}
     for v in vdvs:
         if nd["da_cong_bo"] == 1:
-            vi_tri_map[v["vi_tri_chot"]] = v["ten"]
+            vi_tri_map[str(v["vi_tri_chot"])] = v["ten"]
         else:
-            vi_tri_map[v["vi_tri_chot"]] = "🔒 ĐÃ NIÊM PHONG"
+            vi_tri_map[str(v["vi_tri_chot"])] = "🔒 ĐÃ NIÊM PHONG"
 
-    ket_qua_map = {m["match_key"]: dict(m) for m in matches}
-
+    ket_qua_map = {f"{m['round_idx']}_{m['match_idx']}": m for m in matches}
     return {
-        "noi_dung": dict(nd),
+        "noi_dung": nd,
         "tong_vdv": tong_vdv,
         "da_boc": len(vdvs),
         "so_do": vi_tri_map,
         "ket_qua": ket_qua_map
     }
 
-@app.post("/api/vdv/lay-goi-y")
-@limiter.limit("15/minute")
-def lay_goi_y_boc_tham(request: Request, data: KeyReq):
-    ma_key = data.ma_key.strip().upper()
-    conn = get_db()
-    vdv = conn.execute("SELECT * FROM van_dong_vien WHERE ma_key = ?", (ma_key,)).fetchone()
-    if not vdv:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Mã Key không hợp lệ hoặc không tồn tại!")
+# --- API BỐC THĂM TỰ ĐỘNG BẰNG HỌ TÊN + MSSV ---
+@app.post("/api/vdv/boc-tham-tu-dong")
+@limiter.limit("6/minute")
+def boc_tham_tu_dong(request: Request, data: BocThamReq):
+    ip_addr = get_remote_address(request)
+    mssv_in = chuan_hoa_mssv(data.mssv)
+    ten_in = chuan_hoa_ten(data.ho_ten)
 
-    nd = conn.execute("SELECT * FROM noi_dung WHERE id = ?", (vdv["noi_dung_id"],)).fetchone()
-    if vdv["vi_tri_chot"] is not None:
-        conn.close()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Bạn đã hoàn tất bốc thăm ở nội dung [{nd['ten_noi_dung']}]. Chờ BTC công bố kết quả!"
-        )
+    if not mssv_in or not ten_in:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập đầy đủ Họ và tên và MSSV!")
 
-    now = datetime.now()
-    if vdv["goi_y_hien_tai"] and vdv["han_chot_goi_y"]:
-        han_chot = datetime.strptime(vdv["han_chot_goi_y"], "%Y-%m-%d %H:%M:%S")
-        if now < han_chot:
-            cac_so = [int(x) for x in vdv["goi_y_hien_tai"].split(",")]
-            giay_con_lai = int((han_chot - now).total_seconds())
-            conn.close()
-            return {
-                "ten_vdv": vdv["ten"],
-                "ten_noi_dung": nd["ten_noi_dung"],
-                "noi_dung_id": nd["id"],
-                "cac_lua_chon": cac_so,
-                "giay_con_lai": giay_con_lai
-            }
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (data.noi_dung_id,))
+    if not nd:
+        db.close()
+        raise HTTPException(status_code=404, detail="Nội dung thi đấu không tồn tại!")
 
-    da_chot_rows = conn.execute(
-        "SELECT vi_tri_chot FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
-        (nd["id"],)
-    ).fetchall()
-    da_chot = {r["vi_tri_chot"] for r in da_chot_rows}
-    con_trong = [i for i in range(1, nd["so_luong_toi_da"] + 1) if i not in da_chot]
-
-    if not con_trong:
-        conn.close()
-        raise HTTPException(status_code=400, detail="Nội dung này đã kín toàn bộ vị trí!")
-
-    so_luong_lay = min(3, len(con_trong))
-    pool = con_trong.copy()
-    lua_chon = []
-    for _ in range(so_luong_lay):
-        idx = secrets.randbelow(len(pool))
-        lua_chon.append(pool.pop(idx))
-    lua_chon.sort()
-
-    han_chot_moi = now + timedelta(seconds=20)
-    conn.execute(
-        "UPDATE van_dong_vien SET goi_y_hien_tai = ?, han_chot_goi_y = ? WHERE id = ?",
-        (",".join(map(str, lua_chon)), han_chot_moi.strftime("%Y-%m-%d %H:%M:%S"), vdv["id"])
+    vdv = db.fetchone(
+        "SELECT * FROM v2_vdv WHERE noi_dung_id = ? AND mssv = ?",
+        (data.noi_dung_id, mssv_in)
     )
-    ghi_log(conn, "MỞ PHIÊN BỐC THĂM", f"[{nd['ten_noi_dung']}] {vdv['ten']} nhận 3 lựa chọn: {lua_chon}")
-    conn.commit()
-    conn.close()
+    if not vdv or chuan_hoa_ten(vdv["ten"]) != ten_in:
+        ghi_log(db, "CẢNH BÁO ĐĂNG NHẬP SAI", f"Thử sai MSSV={mssv_in}, Tên={data.ho_ten} ở [{nd['ten_noi_dung']}]", ip_addr)
+        db.commit()
+        db.close()
+        raise HTTPException(status_code=401, detail="Họ và tên hoặc MSSV không khớp với danh sách đăng ký!")
 
-    return {
-        "ten_vdv": vdv["ten"],
-        "ten_noi_dung": nd["ten_noi_dung"],
-        "noi_dung_id": nd["id"],
-        "cac_lua_chon": lua_chon,
-        "giay_con_lai": 20
-    }
-
-@app.post("/api/vdv/chot-vi-tri")
-@limiter.limit("20/minute")
-def chot_vi_tri(request: Request, data: ChotViTriReq):
-    ma_key = data.ma_key.strip().upper()
-    conn = get_db()
-    vdv = conn.execute("SELECT * FROM van_dong_vien WHERE ma_key = ?", (ma_key,)).fetchone()
-    if not vdv:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Mã Key không hợp lệ!")
-
-    nd = conn.execute("SELECT * FROM noi_dung WHERE id = ?", (vdv["noi_dung_id"],)).fetchone()
     if vdv["vi_tri_chot"] is not None:
-        conn.close()
-        return {"thong_bao": "Vị trí của bạn đã được ghi nhận trước đó!", "noi_dung_id": nd["id"]}
+        db.close()
+        if nd["da_cong_bo"] == 1:
+            return {
+                "thong_bao": f"Bạn đã hoàn tất bốc thăm trước đó! Vị trí của bạn là số {vdv['vi_tri_chot']}.",
+                "da_boc_truoc_do": True,
+                "vi_tri": vdv["vi_tri_chot"]
+            }
+        return {
+            "thong_bao": "Bạn đã hoàn tất bốc thăm trước đó! Kết quả đang được niêm phong, chờ BTC công bố.",
+            "da_boc_truoc_do": True
+        }
 
-    if not vdv["goi_y_hien_tai"]:
-        conn.close()
-        raise HTTPException(status_code=400, detail="Bạn chưa bấm lấy số bốc thăm!")
-
-    cac_so = [int(x) for x in vdv["goi_y_hien_tai"].split(",")]
-    if data.vi_tri_chon not in cac_so:
-        conn.close()
-        raise HTTPException(status_code=400, detail="Vị trí chọn không nằm trong 3 số được cấp!")
-
-    trung = conn.execute(
-        "SELECT id FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot = ?",
-        (nd["id"], data.vi_tri_chon)
-    ).fetchone()
-
-    vi_tri_cuoi = data.vi_tri_chon
-    if trung:
-        da_chot_rows = conn.execute(
-            "SELECT vi_tri_chot FROM van_dong_vien WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
+    # Thử tối đa 5 lần để tránh xung đột khi nhiều người bấm cùng 1 tích tắc
+    for _ in range(5):
+        da_chot_rows = db.fetchall(
+            "SELECT vi_tri_chot FROM v2_vdv WHERE noi_dung_id = ? AND vi_tri_chot IS NOT NULL",
             (nd["id"],)
-        ).fetchall()
+        )
         da_chot = {r["vi_tri_chot"] for r in da_chot_rows}
         con_trong = [i for i in range(1, nd["so_luong_toi_da"] + 1) if i not in da_chot]
+
         if not con_trong:
-            conn.close()
-            raise HTTPException(status_code=400, detail="Rất tiếc, tất cả vị trí đã kín!")
-        vi_tri_cuoi = con_trong[secrets.randbelow(len(con_trong))]
+            db.close()
+            raise HTTPException(status_code=400, detail="Nội dung này đã kín toàn bộ vị trí!")
 
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "UPDATE van_dong_vien SET vi_tri_chot = ?, thoi_gian_chot = ?, goi_y_hien_tai = NULL WHERE id = ?",
-        (vi_tri_cuoi, now_str, vdv["id"])
-    )
-    ghi_log(conn, "CHỐT VỊ TRÍ (NIÊM PHONG)", f"[{nd['ten_noi_dung']}] {vdv['ten']} đã chốt vị trí số {vi_tri_cuoi}")
-    conn.commit()
-    conn.close()
+        vi_tri_ngau_nhien = con_trong[secrets.randbelow(len(con_trong))]
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            db.execute(
+                "UPDATE v2_vdv SET vi_tri_chot = ?, thoi_gian_chot = ? WHERE id = ? AND vi_tri_chot IS NULL",
+                (vi_tri_ngau_nhien, now_str, vdv["id"])
+            )
+            ghi_log(db, "BỐC THĂM TỰ ĐỘNG", f"[{nd['ten_noi_dung']}] {vdv['ten']} ({vdv['mssv']}) -> Vị trí #{vi_tri_ngau_nhien}", ip_addr)
+            db.commit()
+            db.close()
+            msg = (
+                f"Bốc thăm thành công! Vị trí của [{vdv['ten']}] là số {vi_tri_ngau_nhien}."
+                if nd["da_cong_bo"] == 1
+                else f"Bốc thăm thành công cho [{vdv['ten']}]! Vị trí đã được khóa và niêm phong an toàn."
+            )
+            return {"thong_bao": msg, "da_boc_truoc_do": False}
+        except Exception:
+            db.rollback()
+            continue
 
-    return {
-        "thong_bao": "Đã khóa và niêm phong vị trí thành công!",
-        "noi_dung_id": nd["id"]
-    }
+    db.close()
+    raise HTTPException(status_code=500, detail="Hệ thống đang bận, vui lòng bấm lại sau 2 giây!")
 
 # --- API QUẢN TRỊ ADMIN ---
 @app.get("/api/admin/tong-quan")
-def admin_tong_quan(x_admin_pass: Optional[str] = Header(None)):
+@limiter.limit("60/minute")
+def admin_tong_quan(request: Request, x_admin_pass: Optional[str] = Header(None)):
     kiem_tra_admin(x_admin_pass)
-    conn = get_db()
-    nds = conn.execute("SELECT * FROM noi_dung ORDER BY id ASC").fetchall()
-    vdvs = conn.execute("""
+    db = DBConnection()
+    nds = db.fetchall("SELECT * FROM v2_noi_dung ORDER BY id ASC")
+    vdvs = db.fetchall("""
         SELECT v.*, n.ten_noi_dung 
-        FROM van_dong_vien v 
-        JOIN noi_dung n ON v.noi_dung_id = n.id 
+        FROM v2_vdv v 
+        JOIN v2_noi_dung n ON v.noi_dung_id = n.id 
         ORDER BY n.id ASC, v.id ASC
-    """).fetchall()
-    matches = conn.execute("SELECT * FROM ket_qua_tran").fetchall()
-    logs = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 50").fetchall()
-    conn.close()
+    """)
+    matches = db.fetchall("SELECT * FROM v2_tran_dau")
+    logs = db.fetchall("SELECT * FROM v2_audit_log ORDER BY id DESC LIMIT 60")
+    db.close()
     return {
-        "noi_dung": [dict(r) for r in nds],
-        "van_dong_vien": [dict(r) for r in vdvs],
-        "ket_qua_tran": [dict(r) for r in matches],
-        "logs": [dict(r) for r in logs]
+        "noi_dung": nds,
+        "van_dong_vien": vdvs,
+        "ket_qua_tran": matches,
+        "logs": logs
     }
 
 @app.post("/api/admin/tao-noi-dung")
-def admin_tao_noi_dung(data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header(None)):
+def admin_tao_noi_dung(request: Request, data: TaoNoiDungReq, x_admin_pass: Optional[str] = Header(None)):
     kiem_tra_admin(x_admin_pass)
     ten_nd = data.ten_noi_dung.strip()
     if not ten_nd:
         raise HTTPException(status_code=400, detail="Tên nội dung không được để trống!")
 
-    ds_sach = [x.strip() for x in data.danh_sach_vdv if x.strip()]
-    if len(ds_sach) < 2:
+    che_do = data.che_do_so_do if data.che_do_so_do in ("direct", "group_8") else "direct"
+    ds_hop_le = []
+    mssv_seen = set()
+
+    for idx, line in enumerate(data.danh_sach_vdv, start=1):
+        raw = line.strip()
+        if not raw:
+            continue
+        if "|" not in raw:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Dòng {idx} ('{raw}') sai định dạng! Vui lòng nhập theo mẫu: Họ và tên | MSSV"
+            )
+        parts = raw.split("|", 1)
+        ten_vdv = re.sub(r"\s+", " ", parts[0].strip())
+        mssv_vdv = chuan_hoa_mssv(parts[1])
+        if not ten_vdv or not mssv_vdv:
+            raise HTTPException(status_code=400, detail=f"Dòng {idx} bị thiếu Họ tên hoặc MSSV!")
+        if mssv_vdv in mssv_seen:
+            raise HTTPException(status_code=400, detail=f"MSSV '{mssv_vdv}' bị trùng lặp trong danh sách!")
+        mssv_seen.add(mssv_vdv)
+        ds_hop_le.append((ten_vdv, mssv_vdv))
+
+    if len(ds_hop_le) < 2:
         raise HTTPException(status_code=400, detail="Cần ít nhất 2 VĐV/Đội để tạo nội dung thi đấu!")
 
-    so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_sach)
-    so_bang = data.so_bang if data.so_bang in (1, 2, 4) else 1
-
+    so_luong = data.so_luong_toi_da if (data.so_luong_toi_da and data.so_luong_toi_da > 0) else len(ds_hop_le)
     if so_luong < 2 or so_luong > MAX_DOI_HE_THONG:
         raise HTTPException(status_code=400, detail=f"Số lượng vị trí phải từ 2 đến {MAX_DOI_HE_THONG}!")
-    if len(ds_sach) > so_luong:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Bạn nhập {len(ds_sach)} đội, vượt quá số lượng tối đa {so_luong} vị trí đã đặt!"
-        )
+    if len(ds_hop_le) > so_luong:
+        raise HTTPException(status_code=400, detail=f"Danh sách có {len(ds_hop_le)} đội, vượt quá giới hạn {so_luong} vị trí!")
 
-    conn = get_db()
-    so_nd_hien_tai = conn.execute("SELECT COUNT(*) as cnt FROM noi_dung").fetchone()["cnt"]
-    if so_nd_hien_tai >= MAX_NOI_DUNG:
-        conn.close()
+    db = DBConnection()
+    so_nd = db.fetchone("SELECT COUNT(*) as cnt FROM v2_noi_dung")["cnt"]
+    if so_nd >= MAX_NOI_DUNG:
+        db.close()
         raise HTTPException(status_code=400, detail=f"Hệ thống chỉ cho phép tối đa {MAX_NOI_DUNG} nội dung cùng lúc!")
 
     try:
-        cur = conn.execute(
-            "INSERT INTO noi_dung (ten_noi_dung, so_luong_toi_da, so_bang, da_cong_bo) VALUES (?, ?, ?, 0)",
-            (ten_nd, so_luong, so_bang)
-        )
-        nd_id = cur.lastrowid
-    except sqlite3.IntegrityError:
-        conn.close()
-        raise HTTPException(status_code=400, detail="Tên nội dung này đã tồn tại!")
+        if USE_POSTGRES:
+            nd_id = db.fetchone(
+                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo) VALUES (?, ?, ?, 0) RETURNING id",
+                (ten_nd, so_luong, che_do)
+            )["id"]
+        else:
+            cur = db.execute(
+                "INSERT INTO v2_noi_dung (ten_noi_dung, so_luong_toi_da, che_do_so_do, da_cong_bo) VALUES (?, ?, ?, 0)",
+                (ten_nd, so_luong, che_do)
+            )
+            nd_id = cur.lastrowid
 
-    for ten_vdv in ds_sach:
-        while True:
-            ma_key = "CL-" + secrets.token_hex(3).upper()
-            ton_tai = conn.execute("SELECT id FROM van_dong_vien WHERE ma_key = ?", (ma_key,)).fetchone()
-            if not ton_tai:
-                break
-        conn.execute(
-            "INSERT INTO van_dong_vien (noi_dung_id, ten, ma_key) VALUES (?, ?, ?)",
-            (nd_id, ten_vdv, ma_key)
-        )
+        for ten_vdv, mssv_vdv in ds_hop_le:
+            db.execute(
+                "INSERT INTO v2_vdv (noi_dung_id, ten, mssv) VALUES (?, ?, ?)",
+                (nd_id, ten_vdv, mssv_vdv)
+            )
+        ghi_log(db, "TẠO NỘI DUNG", f"Tạo [{ten_nd}] ({len(ds_hop_le)}/{so_luong} đội, chế độ: {che_do})", get_remote_address(request))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        db.close()
+        raise HTTPException(status_code=400, detail=f"Không thể tạo nội dung (có thể bị trùng tên): {str(e)}")
 
-    ghi_log(conn, "TẠO NỘI DUNG MỚI", f"Tạo [{ten_nd}] ({len(ds_sach)}/{so_luong} đội, {so_bang} bảng)")
-    conn.commit()
-    conn.close()
-    return {"thong_bao": f"Đã tạo thành công [{ten_nd}] ({len(ds_sach)}/{so_luong} đội, chia {so_bang} bảng)!"}
+    db.close()
+    return {"thong_bao": f"Đã tạo thành công [{ten_nd}] với {len(ds_hop_le)} đội đăng ký!"}
 
 @app.post("/api/admin/cap-nhat-tran")
-def admin_cap_nhat_tran(data: CapNhatTranReq, x_admin_pass: Optional[str] = Header(None)):
+def admin_cap_nhat_tran(request: Request, data: CapNhatTranReq, x_admin_pass: Optional[str] = Header(None)):
     kiem_tra_admin(x_admin_pass)
-    conn = get_db()
-    conn.execute("""
-        INSERT INTO ket_qua_tran (noi_dung_id, match_key, tieu_de, ty_so, nguoi_thang, trang_thai)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(noi_dung_id, match_key) DO UPDATE SET
+    db = DBConnection()
+    db.execute("""
+        INSERT INTO v2_tran_dau (noi_dung_id, round_idx, match_idx, tieu_de, ty_so, nguoi_thang, trang_thai)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(noi_dung_id, round_idx, match_idx) DO UPDATE SET
             tieu_de = excluded.tieu_de,
             ty_so = excluded.ty_so,
             nguoi_thang = excluded.nguoi_thang,
             trang_thai = excluded.trang_thai
-    """, (data.noi_dung_id, data.match_key, data.tieu_de, data.ty_so, data.nguoi_thang, data.trang_thai))
-    ghi_log(conn, "CẬP NHẬT TRẬN ĐẤU", f"{data.tieu_de} | Tỷ số: {data.ty_so or '-'} | Thắng: {data.nguoi_thang or '-'}")
-    conn.commit()
-    conn.close()
-    return {"thong_bao": f"Đã cập nhật kết quả {data.tieu_de}!"}
+    """, (data.noi_dung_id, data.round_idx, data.match_idx, data.tieu_de, data.ty_so, data.nguoi_thang, data.trang_thai))
+    ghi_log(db, "CẬP NHẬT TRẬN", f"{data.tieu_de} | Tỷ số: {data.ty_so or '-'} | Thắng: {data.nguoi_thang or '-'}", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã lưu kết quả {data.tieu_de}!"}
 
 @app.post("/api/admin/cong-bo/{noi_dung_id}")
-def admin_cong_bo(noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+def admin_cong_bo(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
     kiem_tra_admin(x_admin_pass)
-    conn = get_db()
-    nd = conn.execute("SELECT * FROM noi_dung WHERE id = ?", (noi_dung_id,)).fetchone()
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
     if not nd:
-        conn.close()
+        db.close()
         raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
 
     trang_thai_moi = 0 if nd["da_cong_bo"] == 1 else 1
-    conn.execute("UPDATE noi_dung SET da_cong_bo = ? WHERE id = ?", (trang_thai_moi, noi_dung_id))
+    db.execute("UPDATE v2_noi_dung SET da_cong_bo = ? WHERE id = ?", (trang_thai_moi, noi_dung_id))
     hanh_dong = "MỞ NIÊM PHONG CÔNG BỐ" if trang_thai_moi == 1 else "KHÓA LẠI NIÊM PHONG"
-    ghi_log(conn, hanh_dong, f"Nội dung [{nd['ten_noi_dung']}]")
-    conn.commit()
-    conn.close()
-    return {"thong_bao": f"Đã {hanh_dong.lower()} cho nội dung [{nd['ten_noi_dung']}]!"}
+    ghi_log(db, hanh_dong, f"Nội dung [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
+    return {"thong_bao": f"Đã {hanh_dong.lower()} cho [{nd['ten_noi_dung']}]!"}
 
 @app.delete("/api/admin/xoa-noi-dung/{noi_dung_id}")
-def admin_xoa_noi_dung(noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
+def admin_xoa_noi_dung(request: Request, noi_dung_id: int, x_admin_pass: Optional[str] = Header(None)):
     kiem_tra_admin(x_admin_pass)
-    conn = get_db()
-    nd = conn.execute("SELECT * FROM noi_dung WHERE id = ?", (noi_dung_id,)).fetchone()
+    db = DBConnection()
+    nd = db.fetchone("SELECT * FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
     if not nd:
-        conn.close()
+        db.close()
         raise HTTPException(status_code=404, detail="Không tìm thấy nội dung!")
 
-    conn.execute("DELETE FROM ket_qua_tran WHERE noi_dung_id = ?", (noi_dung_id,))
-    conn.execute("DELETE FROM van_dong_vien WHERE noi_dung_id = ?", (noi_dung_id,))
-    conn.execute("DELETE FROM noi_dung WHERE id = ?", (noi_dung_id,))
-    ghi_log(conn, "XÓA NỘI DUNG", f"Đã xóa toàn bộ nội dung [{nd['ten_noi_dung']}]")
-    conn.commit()
-    conn.close()
+    db.execute("DELETE FROM v2_tran_dau WHERE noi_dung_id = ?", (noi_dung_id,))
+    db.execute("DELETE FROM v2_vdv WHERE noi_dung_id = ?", (noi_dung_id,))
+    db.execute("DELETE FROM v2_noi_dung WHERE id = ?", (noi_dung_id,))
+    ghi_log(db, "XÓA NỘI DUNG", f"Đã xóa [{nd['ten_noi_dung']}]", get_remote_address(request))
+    db.commit()
+    db.close()
     return {"thong_bao": f"Đã xóa nội dung [{nd['ten_noi_dung']}]!"}
