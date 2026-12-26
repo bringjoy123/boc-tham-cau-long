@@ -8,16 +8,6 @@
         * { box-sizing: border-box; }
         body {
             font-family: 'Segoe UI', system-ui, sans-serif;
-            background: radial-gradient(circle at top, #172554 0%, #0f172a 55%);<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Giải Đấu Cầu Lông Trực Tuyến</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', system-ui, sans-serif;
             background: radial-gradient(circle at top, #172554 0%, #0f172a 55%);
             color: #f8fafc; margin: 0; padding: 16px; min-height: 100vh;
         }
@@ -30,6 +20,7 @@
         @keyframes blinkDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
         @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
 
         .header { text-align: center; padding: 18px 10px 22px; }
         .header h1 {
@@ -45,7 +36,6 @@
             margin-bottom: 20px; box-shadow: 0 10px 28px rgba(0,0,0,0.3);
         }
 
-        /* THANH ĐỒNG HỒ ĐẾM NGƯỢC 15 PHÚT */
         .draw-timer-banner {
             margin-bottom: 14px; padding: 11px 16px; border-radius: 10px;
             text-align: center; font-weight: 700; font-size: 14px;
@@ -66,53 +56,11 @@
 
         button {
             padding: 11px 20px; border-radius: 10px; border: none; font-weight: 700;
-            font-size: 14px; cursor: pointer; transition: transform 0.12s ease, filter 0.2s, box-shadow 0.2s;
+            font-size: 14px; cursor: pointer; transition: transform 0.12s ease, filter 0.2s;
         }
         button:hover { filter: brightness(1.08); transform: translateY(-1px); }
         button:active { transform: scale(0.96); }
         button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; filter: grayscale(0.4); }
-
-        .btn
-            color: #f8fafc; margin: 0; padding: 16px; min-height: 100vh;
-        }
-        .container { max-width: 1320px; margin: 0 auto; animation: fadeIn 0.45s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes liveGlow {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.45), 0 4px 12px rgba(0,0,0,0.3); }
-            50% { box-shadow: 0 0 14px 2px rgba(239,68,68,0.5), 0 4px 12px rgba(0,0,0,0.3); }
-        }
-        @keyframes blinkDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-        @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-        .header { text-align: center; padding: 18px 10px 22px; }
-        .header h1 {
-            background: linear-gradient(90deg, #38bdf8, #818cf8, #38bdf8);
-            background-size: 200% auto; animation: shimmer 5s linear infinite;
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-            margin: 0 0 8px 0; font-size: 27px; text-transform: uppercase; letter-spacing: 0.6px;
-        }
-
-        .box {
-            background: rgba(30, 41, 59, 0.88); backdrop-filter: blur(10px);
-            padding: 20px; border-radius: 16px; border: 1px solid rgba(148,163,184,0.18);
-            margin-bottom: 20px; box-shadow: 0 10px 28px rgba(0,0,0,0.3);
-        }
-
-        .login-grid { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; align-items: center; }
-        input, select {
-            padding: 12px 15px; border-radius: 10px; border: 1.5px solid #475569;
-            background: #0f172a; color: white; font-size: 14px; transition: border-color 0.2s, box-shadow 0.2s;
-        }
-        input:focus, select:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,0.2); }
-
-        button {
-            padding: 11px 20px; border-radius: 10px; border: none; font-weight: 700;
-            font-size: 14px; cursor: pointer; transition: transform 0.12s ease, filter 0.2s, box-shadow 0.2s;
-        }
-        button:hover { filter: brightness(1.08); transform: translateY(-1px); }
-        button:active { transform: scale(0.96); }
-        button:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
 
         .btn-primary {
             background: linear-gradient(135deg, #0284c7, #2563eb); color: white;
@@ -193,7 +141,6 @@
         }
         .toast.success { background: linear-gradient(135deg, #10b981, #059669); }
         .toast.error { background: linear-gradient(135deg, #ef4444, #dc2626); }
-        @keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
     </style>
 </head>
 <body>
@@ -204,11 +151,12 @@
     </div>
 
     <div class="box">
+        <div id="drawTimerBanner" class="draw-timer-banner timer-wait">Đang kiểm tra trạng thái cổng bốc thăm...</div>
         <div class="login-grid">
-            <select id="selectNoiDungBoc" style="min-width: 200px;"></select>
-            <input type="text" id="hoTenInput" placeholder="Nhập Họ và Tên đúng đăng ký" style="min-width: 230px;">
-            <input type="text" id="mssvInput" placeholder="Nhập MSSV" style="width: 155px; text-transform: uppercase;">
-            <button id="btnBocTham" class="btn-primary" onclick="bocThamTuDong()">🎲 Bốc Thăm Tự Động</button>
+            <select id="selectNoiDungBoc" style="min-width: 200px;" onchange="capNhatDongHoBocTham()"></select>
+            <input type="text" id="hoTenInput" placeholder="Nhập Họ và Tên đúng đăng ký" style="min-width: 230px;" onkeydown="if(event.key==='Enter') thuBocTham()">
+            <input type="text" id="mssvInput" placeholder="Nhập MSSV" style="width: 155px; text-transform: uppercase;" onkeydown="if(event.key==='Enter') thuBocTham()">
+            <button id="btnBocTham" class="btn-primary" onclick="bocThamTuDong()" disabled>🎲 Bốc Thăm Tự Động</button>
         </div>
         <div id="drawResultBox" class="draw-result-box"></div>
     </div>
@@ -226,9 +174,26 @@
 <script>
     const API_URL = "";
     let noiDungHienTai = null;
+    let dsNoiDungMap = {};
+    let dangBocTham = false;
 
     function esc(str) {
         return String(str || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    async function parseJsonSafe(res) {
+        try {
+            return await res.json();
+        } catch (e) {
+            return { detail: `Lỗi máy chủ (HTTP ${res.status})` };
+        }
+    }
+
+    function formatMMSS(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = String(Math.floor(s / 60)).padStart(2, "0");
+        const r = String(s % 60).padStart(2, "0");
+        return `${m}:${r}`;
     }
 
     function showToast(msg, type = "success") {
@@ -245,18 +210,74 @@
         }, 3500);
     }
 
+    function thuBocTham() {
+        const btn = document.getElementById("btnBocTham");
+        if (!btn.disabled && !dangBocTham) bocThamTuDong();
+    }
+
+    function capNhatDongHoBocTham() {
+        const selId = document.getElementById("selectNoiDungBoc").value;
+        const banner = document.getElementById("drawTimerBanner");
+        const btn = document.getElementById("btnBocTham");
+        const nd = dsNoiDungMap[selId];
+
+        if (!nd) {
+            banner.className = "draw-timer-banner timer-wait";
+            banner.innerText = "Chưa có nội dung thi đấu nào được tạo.";
+            btn.disabled = true;
+            return;
+        }
+
+        if (nd.trang_thai_boc === "dang_mo" && nd.giay_con_lai > 0) {
+            const urgent = nd.giay_con_lai <= 120;
+            banner.className = `draw-timer-banner ${urgent ? "timer-urgent" : "timer-open"}`;
+            banner.innerHTML = `⏳ CỔNG BỐC THĂM [${esc(nd.ten_noi_dung)}] ĐANG MỞ — Thời gian còn lại: <span class="clock-digits">${formatMMSS(nd.giay_con_lai)}</span>`;
+            if (!dangBocTham) btn.disabled = false;
+        } else if (nd.trang_thai_boc === "het_gio") {
+            banner.className = "draw-timer-banner timer-expired";
+            banner.innerHTML = `⛔ ĐÃ HẾT THỜI GIAN BỐC THĂM (15 PHÚT) CHO [${esc(nd.ten_noi_dung)}]`;
+            btn.disabled = true;
+        } else {
+            banner.className = "draw-timer-banner timer-wait";
+            banner.innerHTML = `⏸️ Cổng bốc thăm [${esc(nd.ten_noi_dung)}] chưa mở — Vui lòng chờ Ban Tổ Chức kích hoạt`;
+            btn.disabled = true;
+        }
+    }
+
+    setInterval(() => {
+        let canCapNhat = false;
+        Object.keys(dsNoiDungMap).forEach(id => {
+            const nd = dsNoiDungMap[id];
+            if (nd.trang_thai_boc === "dang_mo") {
+                if (nd.giay_con_lai > 0) {
+                    nd.giay_con_lai--;
+                    canCapNhat = true;
+                } else {
+                    nd.trang_thai_boc = "het_gio";
+                    canCapNhat = true;
+                }
+            }
+        });
+        if (canCapNhat) capNhatDongHoBocTham();
+    }, 1000);
+
     async function taiDanhSachNoiDung() {
         try {
             const res = await fetch(`${API_URL}/api/noi-dung`);
+            if (!res.ok) throw new Error("HTTP error");
             const list = await res.json();
             const tabs = document.getElementById("tabsContainer");
             const sel = document.getElementById("selectNoiDungBoc");
+
+            dsNoiDungMap = {};
+            list.forEach(item => { dsNoiDungMap[String(item.id)] = { ...item }; });
 
             if (list.length === 0) {
                 tabs.innerHTML = "";
                 sel.innerHTML = `<option value="">Chưa có nội dung</option>`;
                 document.getElementById("statusBanner").innerText = "Ban Tổ Chức chưa khởi tạo nội dung thi đấu nào.";
                 document.getElementById("bracketTree").innerHTML = "";
+                capNhatDongHoBocTham();
                 return;
             }
             if (!noiDungHienTai || !list.some(item => item.id === noiDungHienTai)) {
@@ -266,6 +287,8 @@
             sel.innerHTML = list.map(nd => `<option value="${nd.id}">${esc(nd.ten_noi_dung)}</option>`).join("");
             if (curSel && list.some(x => String(x.id) === curSel)) sel.value = curSel;
             else sel.value = noiDungHienTai;
+
+            capNhatDongHoBocTham();
 
             tabs.innerHTML = list.map(nd => `
                 <button class="tab-btn ${nd.id === noiDungHienTai ? 'active' : ''}" onclick="chonTab(${nd.id})">
@@ -282,15 +305,22 @@
     function chonTab(id) {
         noiDungHienTai = id;
         document.getElementById("selectNoiDungBoc").value = id;
+        capNhatDongHoBocTham();
         taiDanhSachNoiDung();
     }
 
     async function taiSoDo(id) {
         if (!id) return;
-        const res = await fetch(`${API_URL}/api/so-do/${id}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        renderBracket(data);
+        try {
+            const res = await fetch(`${API_URL}/api/so-do/${id}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            dsNoiDungMap[String(data.noi_dung.id)] = { ...data.noi_dung };
+            capNhatDongHoBocTham();
+            renderBracket(data);
+        } catch (e) {
+            // Bỏ qua lỗi mạng thoáng qua, lần sau sẽ tự đồng bộ lại
+        }
     }
 
     function tenVongDau(r, totalRounds) {
@@ -328,7 +358,8 @@
             const matchCount = bracketSize / Math.pow(2, r);
             const matches = [];
             for (let m = 0; m < matchCount; m++) {
-                let t1 = "", t2 = "";
+                let t1 = "";
+                let t2 = "";
                 if (r === 1) {
                     const p1 = m * 2 + 1;
                     const p2 = m * 2 + 2;
@@ -355,10 +386,12 @@
                     groupTag = `Bảng ${tenBangArr[gIdx] || (gIdx + 1)} • `;
                 }
 
+                const matchNo = globalMatchNo++;
                 matches.push({
-                    matchNo: globalMatchNo++,
-                    label: `${groupTag}TRẬN ${globalMatchNo - 1}`,
-                    t1, t2,
+                    matchNo,
+                    label: `${groupTag}TRẬN ${matchNo}`,
+                    t1,
+                    t2,
                     tySo: saved.ty_so || "",
                     trangThai: saved.trang_thai || "cho_dau",
                     sanDau: saved.san_dau || "",
@@ -384,7 +417,11 @@
 
                 const renderTeam = (name) => {
                     const isWin = m.winner && m.winner === name;
-                    const cls = isWin ? "team-winner" : (name === "BYE" || name.startsWith("Chờ") || name.startsWith("Thắng") ? "team-bye" : (name.includes("NIÊM PHONG") ? "team-sealed" : ""));
+                    const cls = isWin
+                        ? "team-winner"
+                        : (name === "BYE" || name.startsWith("Chờ") || name.startsWith("Thắng")
+                            ? "team-bye"
+                            : (name.includes("NIÊM PHONG") ? "team-sealed" : ""));
                     return `<div class="team-row ${cls}"><span>${esc(name)}</span>${isWin ? "🏆" : ""}</div>`;
                 };
 
@@ -407,7 +444,7 @@
     }
 
     async function bocThamTuDong() {
-        const noi_dung_id = parseInt(document.getElementById("selectNoiDungBoc").value);
+        const noi_dung_id = parseInt(document.getElementById("selectNoiDungBoc").value, 10);
         const ho_ten = document.getElementById("hoTenInput").value.trim();
         const mssv = document.getElementById("mssvInput").value.trim();
         const resBox = document.getElementById("drawResultBox");
@@ -416,6 +453,7 @@
         if (!noi_dung_id) return showToast("Chưa có nội dung thi đấu!", "error");
         if (!ho_ten || !mssv) return showToast("Vui lòng nhập đầy đủ Họ và tên và MSSV!", "error");
 
+        dangBocTham = true;
         btn.disabled = true;
         btn.innerHTML = `<span class="spinner"></span> Đang bốc thăm...`;
         resBox.style.display = "none";
@@ -426,7 +464,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ noi_dung_id, ho_ten, mssv })
             });
-            const data = await res.json();
+            const data = await parseJsonSafe(res);
             if (!res.ok) {
                 resBox.className = "draw-result-box err";
                 resBox.innerText = "⚠️ " + (data.detail || "Không thể bốc thăm!");
@@ -440,9 +478,15 @@
             showToast(data.thong_bao, "success");
             noiDungHienTai = noi_dung_id;
             taiDanhSachNoiDung();
+        } catch (e) {
+            resBox.className = "draw-result-box err";
+            resBox.innerText = "⚠️ Mất kết nối với máy chủ, vui lòng thử lại!";
+            resBox.style.display = "block";
+            showToast("Lỗi kết nối máy chủ!", "error");
         } finally {
-            btn.disabled = false;
+            dangBocTham = false;
             btn.innerHTML = `🎲 Bốc Thăm Tự Động`;
+            capNhatDongHoBocTham();
         }
     }
 
