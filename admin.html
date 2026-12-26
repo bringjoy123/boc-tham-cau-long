@@ -221,7 +221,11 @@
             dhSelect.value = dangChonDh || (toanBoNd[0] ? String(toanBoNd[0].id) : "");
 
             renderBangVdv();
-            renderDieuHanhTran();
+            const activeEl = document.activeElement;
+            const dangGoTran = activeEl && document.getElementById("khuVucCapNhatTran").contains(activeEl);
+            if (!dangGoTran) {
+             renderDieuHanhTran();
+            }
 
             const logBox = document.getElementById("logBox");
             logBox.innerHTML = data.logs.length === 0
