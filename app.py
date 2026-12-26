@@ -283,8 +283,10 @@ def health_check(request: Request):
     return {"status": "ok", "database": "postgresql" if USE_POSTGRES else "sqlite"}
 
 
-@app.get("/")
-def trang_chu():
+@app.api_route("/", methods=["GET", "HEAD"])
+def trang_chu(request: Request):
+    if request.method == "HEAD":
+        return Response(status_code=200)
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
 
 
