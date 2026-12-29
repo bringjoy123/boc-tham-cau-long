@@ -164,7 +164,6 @@ def init_db():
         """)
         db.commit()
 
-        # Tự động bổ sung cột mới nếu database cũ trên Neon chưa có
         for alter_sql in [
             "ALTER TABLE v2_tran_dau ADD COLUMN san_dau TEXT DEFAULT ''",
             "ALTER TABLE v2_noi_dung ADD COLUMN han_boc_tham BIGINT NOT NULL DEFAULT 0",
@@ -183,7 +182,8 @@ init_db()
 
 def chuan_hoa_ten(s: str) -> str:
     s = unicodedata.normalize("NFC", s or "")
-    return re.sub(r"\s+", " ", s.strip().lower())
+    s = re.sub(r"\s*-\s*", "-", s.strip().lower())
+    return re.sub(r"\s+", " ", s)
 
 
 def chuan_hoa_ten_hien_thi(s: str) -> str:
@@ -193,6 +193,18 @@ def chuan_hoa_ten_hien_thi(s: str) -> str:
 
 def chuan_hoa_mssv(s: str) -> str:
     return re.sub(r"\s+", "", (s or "").strip().upper())
+
+
+def chuan_hoa_che_do_so_do(raw: Optional[str]) -> str:
+    val = (raw or "direct").strip().lower()
+    if val == "direct":
+        return "direct"
+    m = re.fullmatch(r"group_(\d+)", val)
+    if m:
+        size = int(m.group(1))
+        if 2 <= size <= 64:
+            return f"group_{size}"
+    return "direct"
 
 
 def bo_sung_thoi_gian(nd: dict) -> dict:
@@ -275,7 +287,6 @@ class KhoiPhucReq(BaseModel):
     ket_qua_tran: List[Dict[str, Any]] = []
 
 
-# Hỗ trợ cả GET và HEAD để UptimeRobot không báo lỗi 404/405
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health_check(request: Request):
     if request.method == "HEAD":
@@ -377,7 +388,6 @@ def boc_tham_tu_dong(request: Request, data: BocThamReq):
             db.commit()
             raise HTTPException(status_code=401, detail="Họ và tên hoặc MSSV không khớp với danh sách đăng ký!")
 
-        # Luôn hiện số đã bốc cho chính VĐV (kể cả khi đang niêm phong hoặc đã hết 15 phút)
         if vdv["vi_tri_chot"] is not None:
             return {
                 "thong_bao": f"Bạn đã có vị trí! Số thứ tự của [{vdv['ten']}] là #{vdv['vi_tri_chot']}.",
@@ -496,7 +506,7 @@ def admin_tao_noi_dung(request: Request, data: TaoNoiDungReq, x_admin_pass: Opti
     if not ten_nd:
         raise HTTPException(status_code=400, detail="Tên nội dung không được để trống!")
 
-    che_do = data.che_do_so_do if data.che_do_so_do in ("direct", "group_8") else "direct"
+    che_do = chuan_hoa_che_do_so_do(data.che_do_so_do)
     ds_hop_le = []
     mssv_seen = set()
 
@@ -634,7 +644,6 @@ def admin_sua_so_do(request: Request, data: SuaSoDoReq, x_admin_pass: Optional[s
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         try:
-            # Xóa tạm toàn bộ vị trí trong cùng 1 transaction để đổi chỗ không vướng UNIQUE
             db.execute("UPDATE v2_vdv SET vi_tri_chot = NULL WHERE noi_dung_id = ?", (data.noi_dung_id,))
 
             for vdv_id, info in existing.items():
@@ -808,7 +817,11 @@ def admin_khoi_phuc(request: Request, data: KhoiPhucReq, x_admin_pass: Optional[
     try:
         existing_nds = db.fetchall("SELECT ten_noi_dung FROM v2_noi_dung")
         existing_names = {r["ten_noi_dung"] for r in existing_nds}
-        incoming_names = {str(nd.get("ten_noi_dung") or "").strip() for nd in data.noi_dung if str(nd.get("ten_noi_dung") or "").strip()}
+        incoming_names = {
+            str(nd.get("ten_noi_dung") or "").strip()
+            for nd in data.noi_dung
+            if str(nd.get("ten_noi_dung") or "").strip()
+        }
         if not incoming_names:
             raise HTTPException(status_code=400, detail="File sao lưu thiếu tên nội dung hợp lệ!")
 
@@ -828,11 +841,10 @@ def admin_khoi_phuc(request: Request, data: KhoiPhucReq, x_admin_pass: Optional[
                     continue
                 old_id = nd.get("id")
                 so_luong = max(2, min(MAX_DOI_HE_THONG, int(nd.get("so_luong_toi_da") or 2)))
-                che_do = nd.get("che_do_so_do") if nd.get("che_do_so_do") in ("direct", "group_8") else "direct"
+                che_do = chuan_hoa_che_do_so_do(str(nd.get("che_do_so_do") or "direct"))
                 da_cong_bo = 1 if int(nd.get("da_cong_bo") or 0) == 1 else 0
                 han_boc_tham = int(nd.get("han_boc_tham") or 0)
 
-                # Thay thế nội dung trùng tên nếu đã có sẵn
                 old_row = db.fetchone("SELECT id FROM v2_noi_dung WHERE ten_noi_dung = ?", (ten_nd,))
                 if old_row:
                     db.execute("DELETE FROM v2_tran_dau WHERE noi_dung_id = ?", (old_row["id"],))
